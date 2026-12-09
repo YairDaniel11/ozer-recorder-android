@@ -1,0 +1,2 @@
+rootProject.name = "ozer-recorder"
+include ':app'

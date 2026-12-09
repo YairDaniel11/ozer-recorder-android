@@ -1,0 +1,182 @@
+package il.ozerishi.recorder;
+
+import android.app.Activity;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** הגדרות: הקלטה, מראה, עדכונים ואודות. שורה = כותרת + ערך נוכחי; אישור פותח בחירה. */
+public class SettingsActivity extends Activity {
+    Ui ui;
+    LinearLayout list;
+
+    @Override protected void onCreate(Bundle b) {
+        Ui.applyTheme(this);
+        super.onCreate(b);
+        build();
+    }
+
+    void build() {
+        ui = new Ui(this);
+        ui.styleWindow(this);
+        list = ui.column();
+        list.setPadding(0, ui.dp(8), 0, ui.dp(16));
+        if (Build.VERSION.SDK_INT >= 35) list.setFitsSystemWindows(true);
+        TextView title = ui.text("הגדרות", 22, ui.onSurface, true);
+        title.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(4));
+        list.addView(title);
+        fill();
+        ScrollView sv = new ScrollView(this);
+        sv.addView(list);
+        setContentView(sv);
+    }
+
+    /** בונה מחדש אחרי שינוי מראה (צבע, מצב, גודל). */
+    void rebuild() {
+        build();
+    }
+
+    void fill() {
+        list.addView(ui.section("הקלטה"));
+        row("פורמט", Prefs.FORMAT_NAMES[Prefs.format(this)], new Runnable() {
+            @Override public void run() {
+                ui.choose("פורמט ההקלטה", Prefs.FORMAT_NAMES, Prefs.format(SettingsActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setFormat(SettingsActivity.this, i);
+                        rebuild();
+                    }
+                });
+            }
+        });
+        row("איכות AAC", Prefs.QUALITY_NAMES[Prefs.quality(this)], new Runnable() {
+            @Override public void run() {
+                ui.choose("איכות AAC", Prefs.QUALITY_NAMES, Prefs.quality(SettingsActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setQuality(SettingsActivity.this, i);
+                        rebuild();
+                    }
+                });
+            }
+        });
+        row("בשיחה בזמן הקלטה", Prefs.CALL_NAMES[Prefs.onCall(this)]
+                + (Build.VERSION.SDK_INT >= 31 ? "\n(באנדרואיד 12 ומעלה צריך הרשאת \"טלפון\" כדי לזהות שיחות)" : ""), new Runnable() {
+            @Override public void run() {
+                ui.choose("בשיחה בזמן הקלטה", Prefs.CALL_NAMES, Prefs.onCall(SettingsActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setOnCall(SettingsActivity.this, i);
+                        if (Build.VERSION.SDK_INT >= 31 && i != Prefs.CALL_CONTINUE
+                                && checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_STATE}, 2);
+                        }
+                        rebuild();
+                    }
+                });
+            }
+        });
+        toggle("מסך דלוק בזמן הקלטה", "כשמסך ההקלטה פתוח", Prefs.keepScreen(this), new Toggle() {
+            @Override public void set(boolean v) { Prefs.setKeepScreen(SettingsActivity.this, v); }
+        });
+        info("מיקום ההקלטות", Store.where(this));
+
+        extraSections();
+
+        list.addView(ui.section("מראה"));
+        row("ערכת צבע", Ui.PALETTE_NAMES[Math.max(0, Math.min(Ui.PALETTE_NAMES.length - 1, Prefs.palette(this)))], new Runnable() {
+            @Override public void run() {
+                ui.choose("ערכת צבע", Ui.PALETTE_NAMES, Prefs.palette(SettingsActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setPalette(SettingsActivity.this, i);
+                        recreate();
+                    }
+                });
+            }
+        });
+        row("מצב תצוגה", Prefs.MODE_NAMES[Prefs.clamp(Prefs.mode(this), Prefs.MODE_NAMES.length)], new Runnable() {
+            @Override public void run() {
+                ui.choose("מצב תצוגה", Prefs.MODE_NAMES, Prefs.mode(SettingsActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setMode(SettingsActivity.this, i);
+                        recreate();
+                    }
+                });
+            }
+        });
+        row("גודל טקסט", Prefs.SIZE_NAMES[Prefs.clamp(Prefs.textSize(this), Prefs.SIZE_NAMES.length)], new Runnable() {
+            @Override public void run() {
+                ui.choose("גודל טקסט", Prefs.SIZE_NAMES, Prefs.textSize(SettingsActivity.this), new Ui.OnChoose() {
+                    @Override public void onChoose(int i) {
+                        Prefs.setTextSize(SettingsActivity.this, i);
+                        recreate();
+                    }
+                });
+            }
+        });
+
+        list.addView(ui.section("עדכונים"));
+        toggle("בדיקת עדכונים אוטומטית", "כשיש רשת, לכל היותר פעם ב-12 שעות", Prefs.autoUpdate(this), new Toggle() {
+            @Override public void set(boolean v) { Prefs.setAutoUpdate(SettingsActivity.this, v); }
+        });
+        row("עדכון גרסה", "הגרסה המותקנת: " + Updater.current(this), new Runnable() {
+            @Override public void run() { Updater.manualCheck(SettingsActivity.this, ui); }
+        });
+
+        list.addView(ui.section("אודות"));
+        info("מקליט", "אפליקציה נלווית ל\"עוזר אישי\". עובדת לגמרי לבד, בלי רשת (חוץ מבדיקת עדכונים).\n"
+                + "github.com/YairDaniel11/ozer-recorder-android");
+    }
+
+    /** מקטעים שנוספים בשלבים הבאים (גיבוי, חיבור לעוזר, root). */
+    void extraSections() { }
+
+    interface Toggle {
+        void set(boolean v);
+    }
+
+    TextView row(String title, String value, final Runnable onClick) {
+        LinearLayout r = ui.column();
+        r.setFocusable(true);
+        r.setClickable(true);
+        r.setBackgroundDrawable(ui.ghost(16));
+        r.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(10));
+        r.addView(ui.text(title, 17, ui.onSurface, false));
+        TextView v = ui.text(value, 14, ui.onSurfaceVariant, false);
+        r.addView(v);
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View x) { onClick.run(); }
+        });
+        list.addView(r, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return v;
+    }
+
+    void toggle(String title, String sub, boolean on, final Toggle t) {
+        final boolean[] state = {on};
+        final TextView[] v = new TextView[1];
+        v[0] = row(title, (on ? "פועל" : "כבוי") + (sub != null ? " · " + sub : ""), new Runnable() {
+            @Override public void run() {
+                state[0] = !state[0];
+                t.set(state[0]);
+                v[0].setText(state[0] ? "פועל" : "כבוי");
+            }
+        });
+    }
+
+    void info(String title, String value) {
+        LinearLayout r = ui.column();
+        r.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(10));
+        r.addView(ui.text(title, 17, ui.onSurface, false));
+        TextView v = ui.text(value, 14, ui.onSurfaceVariant, false);
+        v.setGravity(Gravity.START);
+        r.addView(v);
+        list.addView(r, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    @Override public boolean onKeyDown(int code, KeyEvent e) {
+        return super.onKeyDown(code, e);
+    }
+}
