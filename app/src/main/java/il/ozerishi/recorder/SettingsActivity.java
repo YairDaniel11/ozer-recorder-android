@@ -82,6 +82,9 @@ public class SettingsActivity extends Activity {
         toggle("מסך דלוק בזמן הקלטה", "כשמסך ההקלטה פתוח", Prefs.keepScreen(this), new Toggle() {
             @Override public void set(boolean v) { Prefs.setKeepScreen(SettingsActivity.this, v); }
         });
+        toggle("הקלטות המקליט המקורי ברשימה", "/sdcard/recordings, קריאה בלבד", Prefs.showStock(this), new Toggle() {
+            @Override public void set(boolean v) { Prefs.setShowStock(SettingsActivity.this, v); }
+        });
         info("מיקום ההקלטות", Store.where(this));
 
         extraSections();

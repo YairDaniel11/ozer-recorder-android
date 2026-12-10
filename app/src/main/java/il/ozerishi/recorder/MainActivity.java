@@ -56,6 +56,11 @@ public class MainActivity extends Activity implements Engine.Listener {
         LinearLayout bar = ui.row();
         TextView title = ui.text("מקליט", 22, ui.onSurface, true);
         bar.addView(title, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView recs = ui.chip("הקלטות");
+        recs.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { ListActivity.open(MainActivity.this, null); }
+        });
+        bar.addView(recs, ui.margins(Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), 0, 0, 8, 0));
         TextView settings = ui.chip("הגדרות");
         settings.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
@@ -103,9 +108,19 @@ public class MainActivity extends Activity implements Engine.Listener {
 
         msg = ui.text("", 15, ui.onSurface, false);
         msg.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(4));
+        // הודעת "נשמר" - אישור עליה משמיע את ההקלטה האחרונה
+        msg.setFocusable(true);
+        msg.setClickable(true);
+        msg.setBackgroundDrawable(ui.ghost(12));
+        msg.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Rec last = Engine.get().last();
+                if (last != null && !Engine.get().active()) ListActivity.open(MainActivity.this, last.id);
+            }
+        });
         root.addView(msg);
 
-        keysHelp = ui.text("מקשים: 5 הקלטה/השהיה · # עצירה ושמירה · ✱ סימנייה · תפריט - עוד", 13, ui.onSurfaceVariant, false);
+        keysHelp = ui.text("מקשים: 5 הקלטה/השהיה · # עצירה ושמירה · ✱ סימנייה · 0 הקלטות · תפריט - עוד", 13, ui.onSurfaceVariant, false);
         keysHelp.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
         root.addView(keysHelp);
 
@@ -264,6 +279,9 @@ public class MainActivity extends Activity implements Engine.Listener {
             case KeyEvent.KEYCODE_STAR:
                 mark();
                 return true;
+            case KeyEvent.KEYCODE_0:
+                ListActivity.open(this, null);
+                return true;
             case KeyEvent.KEYCODE_MENU:
                 menu();
                 return true;
@@ -277,10 +295,11 @@ public class MainActivity extends Activity implements Engine.Listener {
     }
 
     void menu() {
-        final String[] items = {"הגדרות", "עזרה ומקשים"};
+        final String[] items = {"ההקלטות", "הגדרות", "עזרה ומקשים"};
         ui.choose("תפריט", items, -1, new Ui.OnChoose() {
             @Override public void onChoose(int i) {
-                if (i == 0) startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+                if (i == 0) ListActivity.open(MainActivity.this, null);
+                else if (i == 1) startActivity(new Intent(MainActivity.this, SettingsActivity.class));
                 else help();
             }
         });
@@ -292,8 +311,14 @@ public class MainActivity extends Activity implements Engine.Listener {
                         + "5 או אישור על הכפתור הראשי - הקלטה, השהיה והמשך\n"
                         + "# - עצירה ושמירה\n"
                         + "✱ - סימנייה במקום הנוכחי\n"
+                        + "0 - רשימת ההקלטות\n"
                         + "תפריט - הגדרות ועזרה\n"
                         + "חזור - יציאה; הקלטה ממשיכה ברקע עם התראה (השהה / סימנייה / עצור)\n\n"
+                        + "רשימת ההקלטות:\n"
+                        + "אישור - השמעה · תפריט או לחיצה ארוכה - שינוי שם, שיתוף, מחיקה, פרטים\n"
+                        + "5 השמעה/השהיה · 4 / 6 - עשר שניות אחורה / קדימה\n"
+                        + "1 / 3 - סימנייה קודמת / הבאה · # עצירת ההשמעה · מחיקה - מחיקת ההקלטה\n"
+                        + "הקלטות המקליט המקורי (/sdcard/recordings) מופיעות בסוף הרשימה, לקריאה בלבד, ואפשר לייבא אותן.\n\n"
                         + "ההקלטות נשמרות ב-" + Store.where(this) + ", ו\"עוזר אישי\" רואה אותן.\n"
                         + "בשיחה נכנסת ההקלטה מושהית וממשיכה אחרי השיחה (אפשר לשנות בהגדרות).", true);
     }

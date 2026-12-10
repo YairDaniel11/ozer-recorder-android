@@ -39,6 +39,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ListActivity"
+            android:exported="false"
+            android:label="ההקלטות"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation" />
+        <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="הגדרות"
