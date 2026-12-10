@@ -1,0 +1,32 @@
+# מקליט (ozer-recorder-android) - הנחיות לעבודה
+
+אפליקציה נלווית ל"עוזר אישי" (`il.ozerishi`), חבילה `il.ozerishi.recorder`. מפרט: פרק 6 ופרקים 0-2 ב-`docs/ecosystem.md` של מאגר העוזר. חוזה ה-Link: [docs/link.md](docs/link.md).
+
+## כללים
+- **אין בנייה מקומית**, ולא מורידים SDK/NDK/JDK/Gradle. בנייה רק ב-GitHub Actions (`.github/workflows/build.yml`): `test` (‏`gradle testDebugUnitTest`) ואז `app` (‏`assembleDebug`, artifact בשם `ozer-recorder`).
+- **פרסום Release רק ב-workflow_dispatch ידני, ורק אחרי אישור מפורש של המשתמש.** push ל-main בונה ובודק בלבד.
+- מעקב: `gh run list -L 1`, ובכישלון `gh run view <id> --log-failed`. NetFree מנתק לפעמים - לנסות שוב.
+- Java בלבד, minSdk 19, targetSdk 36, בלי AndroidX, ממשק שנבנה בקוד (`Ui.java`), RTL, כל דבר נגיש במקשים (5, 0-9, ✱, #, תפריט, חזור).
+- כל API חדש מ-19 - מאחורי `Build.VERSION.SDK_INT`. ‏MediaStore/‏IS_PENDING מ-29, שירות מסוג microphone מ-30.
+- טקסט למשתמש והערות קוד - בעברית.
+- חלונות אישור: כל הכפתורים ברוחב שווה על כל רוחב החלון; אישור/המשך תמיד משמאל, ביטול/חזרה תמיד מימין (`Ui.buttonBar`).
+- חתימה ב-`app/debug.keystore` של העוזר (אותו מפתח), כדי שהרשאת ה-signature ‏`il.ozerishi.permission.LINK` תעבוד. לא לשנות.
+- המקליט חייב לעבוד לגמרי בלי העוזר ובלי root.
+
+## ארכיטקטורה
+- `Engine` - singleton, מצב ההקלטה (idle/recording/paused/saving), תקתוק 100ms (עוצמה, מקום פנוי). `onMain`/`waitWhile` ל-Link.
+- `RecService` - שירות חזית, wakelock, התראה עם פעולות, טיפול בשיחה.
+- `AacTrack` (MediaRecorder; מתחת ל-24 קטעים `.<base>.segN` שמחוברים ב-`Mp4Join`) ו-`WavTrack` (AudioRecord 16kHz מונו, הכותרת מתעדכנת כל 5 שניות).
+- `Store` - קבצים: עד 28 `Ozer/recordings` (משותף עם העוזר); מ-29 MediaStore. גם `/sdcard/recordings` של המקליט המקורי (קריאה בלבד, ייבוא).
+- `Meta` - משך וסימניות ב-`files/meta.json` הפרטי.
+- `ListActivity` - רשימה ונגן. `SettingsActivity` - הגדרות, גיבוי, root.
+- `Link` - ספק `il.ozerishi.recorder.link` (רק `call`), JSON דרך `LinkJson`. `OzerLink` - הכיוון ההפוך (תמלול בעוזר - ממתין לחוזה).
+- `Root` - su אופציונלי: `pm disable-user`/`pm enable` ל-`com.android.soundrecorder`, גיבוי ה-prefs שלו ליומן ב-`Ozer/originals`.
+- מועתקים מהעוזר (commit 9f4977b): `Ui`, `Updater`, `HebDate`, `Backup`, styles, keystore. לסמן בהערה כל שינוי.
+
+## מלכודות
+- **heredoc ב-Bash משבש לוכסנים הפוכים** (`\\` → `\`). קוד עם `\` - לכתוב ב-Write/Edit או בסקריפט python שנשמר בקובץ.
+- נתיבים בעברית בתוך heredoc של python נשברים - להעביר נתיב כארגומנט.
+- בבדיקות JVM מחלקות android הן סטאבים (`returnDefaultValues`), וגם org.json. JSON - רק `Backup.Json`/`Backup.quote`. מחלקות שנבדקות לא יטענו Handler וכדומה בזמן טעינה (לכן `SEGMENT` ב-`Fmt` ולא ב-`Store`).
+- `BackupTest.everyPrefsKeyIsClassified` קורא את `Prefs.java`: כל מפתח חדש חייב להיכנס ל-`Backup.KEYS` או `EXCLUDED`.
+- `Link.call` רץ ב-binder thread: עד שנייה, בלי UI, עם try/catch כללי.

@@ -27,6 +27,8 @@
     <!-- אנדרואיד 11+: לראות את "עוזר אישי" (חיבור הפוך - תמלול, OzerLink) -->
     <queries>
         <package android:name="il.ozerishi" />
+        <!-- root אופציונלי: מצב המקליט המקורי (מושבת/פעיל) -->
+        <package android:name="com.android.soundrecorder" />
     </queries>
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

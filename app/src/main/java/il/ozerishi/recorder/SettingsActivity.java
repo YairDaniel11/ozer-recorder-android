@@ -158,6 +158,45 @@ public class SettingsActivity extends Activity {
         info("חיבור לעוזר", ozer
                 ? "\"עוזר אישי\" מותקן. הוא יכול להתחיל, להשהות ולעצור הקלטה בקול, ולהציג את ההקלטות (ממשק Link, api 1)."
                 : "\"עוזר אישי\" לא מותקן. המקליט עובד לגמרי לבד.\ngithub.com/YairDaniel11/ozer-ishi-android");
+
+        // root אופציונלי: מוצג רק כשיש su וכשהמקליט המקורי מותקן
+        if (Root.available() && Root.stockInstalled(this)) {
+            list.addView(ui.section("המקליט המקורי (root)"));
+            final boolean on = Root.stockEnabled(this);
+            row(on ? "השבתת המקליט המקורי" : "החזרת המקליט המקורי",
+                    on ? "פעיל. השבתה מסתירה אותו מהתפריט; ההגדרות שלו מגובות קודם ל-Ozer/originals"
+                       : "מושבת. החזרה מחזירה אותו לתפריט כמו שהיה",
+                    new Runnable() {
+                @Override public void run() { stockToggle(on); }
+            });
+        }
+    }
+
+    /** השבתה/החזרה של המקליט המקורי ב-root (ברקע, עם אישור). ההקלטות שלו לא נמחקות. */
+    void stockToggle(final boolean disable) {
+        String body = disable
+                ? "המקליט המקורי יושבת ויוסתר מהתפריט. ההגדרות שלו יגובו ל-" + Root.originals(this).getAbsolutePath()
+                        + ", וההקלטות שלו נשארות במקומן (ומוצגות ברשימה כאן). אפשר להחזיר אותו מכאן בכל רגע."
+                : "המקליט המקורי יוחזר לתפריט.";
+        ui.confirm(disable ? "השבתת המקליט המקורי" : "החזרת המקליט המקורי", body, disable ? "השבת" : "החזר", "ביטול", new Runnable() {
+            @Override public void run() {
+                final android.content.Context app = getApplicationContext();
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        final String err = disable ? Root.disableStock(app) : Root.enableStock(app);
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                if (isFinishing()) return;
+                                if (err != null) ui.message("המקליט המקורי", err);
+                                else android.widget.Toast.makeText(SettingsActivity.this,
+                                        disable ? "המקליט המקורי הושבת" : "המקליט המקורי הוחזר", android.widget.Toast.LENGTH_SHORT).show();
+                                recreate();
+                            }
+                        });
+                    }
+                }, "root").start();
+            }
+        }, null);
     }
 
     void restore() {
