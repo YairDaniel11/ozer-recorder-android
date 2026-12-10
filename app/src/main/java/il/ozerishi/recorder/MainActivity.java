@@ -36,6 +36,8 @@ public class MainActivity extends Activity implements Engine.Listener {
     private Meter meter;
     private int shownState = -1;
     private String pendingName;
+    /** המסך גלוי (Link: מאנדרואיד 11 אפשר להתחיל הקלטה מהרקע רק כשהמסך שלנו בחזית). */
+    static volatile boolean visible;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -43,6 +45,21 @@ public class MainActivity extends Activity implements Engine.Listener {
         Files.initLog(this);
         build();
         Updater.autoCheck(this, ui);
+        handle(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        handle(i);
+    }
+
+    /** Link: העוזר פתח את המסך כדי להתחיל הקלטה (extra "name" - שם אופציונלי). */
+    private void handle(Intent i) {
+        if (i == null || !Link.ACTION_RECORD.equals(i.getAction())) return;
+        String name = i.getStringExtra("name");
+        i.setAction(Intent.ACTION_MAIN); // לא להתחיל שוב אחרי סיבוב מסך
+        if (!Engine.get().active() && Engine.get().state() != Engine.SAVING) startRecording(name);
     }
 
     private void build() {
@@ -133,12 +150,14 @@ public class MainActivity extends Activity implements Engine.Listener {
     @Override protected void onResume() {
         super.onResume();
         Engine.get().add(this);
+        visible = true;
         shownState = -1;
         onEngine();
     }
 
     @Override protected void onPause() {
         Engine.get().remove(this);
+        visible = false;
         super.onPause();
     }
 

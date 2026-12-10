@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- ממשק החיבור (Link) בין אפליקציות "עוזר אישי": מוצהרת באותו שם בכל חמש האפליקציות, signature -->
+    <permission
+        android:name="il.ozerishi.permission.LINK"
+        android:label="חיבור בין אפליקציות עוזר אישי"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="il.ozerishi.permission.LINK" />
+
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- עד אנדרואיד 9: כתיבה ל-Ozer/recordings (התיקייה המשותפת עם העוזר) וקריאת /sdcard/recordings של המקליט המקורי -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
@@ -43,6 +50,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Link: העוזר פותח את המקליט ומתחיל הקלטה (כשאי אפשר להתחיל מהרקע, אנדרואיד 11+) -->
+        <activity-alias
+            android:name=".LinkRecord"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:permission="il.ozerishi.permission.LINK">
+            <intent-filter>
+                <action android:name="il.ozerishi.recorder.action.RECORD" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".ListActivity"
             android:exported="false"
@@ -57,6 +75,12 @@
             android:name=".RecService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- Link לעוזר: רק ContentResolver.call, מוגן בהרשאת signature (docs/link.md) -->
+        <provider
+            android:name=".Link"
+            android:authorities="il.ozerishi.recorder.link"
+            android:exported="true"
+            android:permission="il.ozerishi.permission.LINK" />
         <!-- מגיש את קובץ העדכון למתקין (אנדרואיד 7+) -->
         <provider
             android:name=".Updater$ApkProvider"
