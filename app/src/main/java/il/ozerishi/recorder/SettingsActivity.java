@@ -135,7 +135,50 @@ public class SettingsActivity extends Activity {
     }
 
     /** מקטעים שנוספים בשלבים הבאים (גיבוי, חיבור לעוזר, root). */
-    void extraSections() { }
+    void extraSections() {
+        list.addView(ui.section("גיבוי"));
+        row("גיבוי הגדרות", "לקובץ " + Backup.file(this).getAbsolutePath(), new Runnable() {
+            @Override public void run() {
+                try {
+                    java.io.File f = Backup.save(SettingsActivity.this);
+                    ui.message("גיבוי הגדרות", "ההגדרות נשמרו ב:\n" + f.getAbsolutePath()
+                            + "\n\nהגיבוי כולל את ההגדרות בלבד, לא את ההקלטות ולא את הסימניות.");
+                } catch (Throwable t) {
+                    Files.log("גיבוי: " + t);
+                    ui.message("גיבוי הגדרות", "הגיבוי נכשל: " + t.getMessage());
+                }
+            }
+        });
+        row("שחזור הגדרות", "מהקובץ " + Backup.FILE, new Runnable() {
+            @Override public void run() { restore(); }
+        });
+
+        list.addView(ui.section("עוזר אישי"));
+        boolean ozer = OzerLink.installed(this);
+        info("חיבור לעוזר", ozer
+                ? "\"עוזר אישי\" מותקן. הוא יכול להתחיל, להשהות ולעצור הקלטה בקול, ולהציג את ההקלטות (ממשק Link, api 1)."
+                : "\"עוזר אישי\" לא מותקן. המקליט עובד לגמרי לבד.\ngithub.com/YairDaniel11/ozer-ishi-android");
+    }
+
+    void restore() {
+        final Backup.Parsed p;
+        try {
+            p = Backup.readFile(this);
+        } catch (java.io.FileNotFoundException e) {
+            ui.message("שחזור הגדרות", "לא נמצא קובץ גיבוי:\n" + Backup.file(this).getAbsolutePath());
+            return;
+        } catch (Throwable t) {
+            ui.message("שחזור הגדרות", t.getMessage() != null ? t.getMessage() : "הקובץ לא נקרא.");
+            return;
+        }
+        ui.confirm("שחזור הגדרות", Backup.summary(p) + ".\nההגדרות הנוכחיות יוחלפו.", "שחזר", "ביטול", new Runnable() {
+            @Override public void run() {
+                int n = Backup.restore(SettingsActivity.this, p);
+                android.widget.Toast.makeText(SettingsActivity.this, "שוחזרו " + n + " הגדרות", android.widget.Toast.LENGTH_SHORT).show();
+                recreate();
+            }
+        }, null);
+    }
 
     interface Toggle {
         void set(boolean v);

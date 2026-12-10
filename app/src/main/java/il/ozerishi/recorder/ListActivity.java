@@ -46,6 +46,8 @@ public class ListActivity extends Activity implements Engine.Listener {
     private int shownState = -1;
     private String playOnLoad;
     private volatile int loadGen;
+    /** העוזר מציע תמלול (OzerLink - ממתין לחוזה בעוזר, כרגע תמיד false). */
+    private volatile boolean canTranscribe;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -169,6 +171,7 @@ public class ListActivity extends Activity implements Engine.Listener {
         new Thread(new Runnable() {
             @Override public void run() {
                 final List<Rec> own = Store.own(app);
+                canTranscribe = OzerLink.canTranscribe(app);
                 final List<Rec> stock = Prefs.showStock(app) ? Store.stock(app) : new ArrayList<Rec>();
                 main.post(new Runnable() {
                     @Override public void run() {
@@ -446,7 +449,17 @@ public class ListActivity extends Activity implements Engine.Listener {
     }
 
     /** פעולות נוספות (למשל "תמלל" כשהעוזר מציע תמלול). */
-    void extraActions(Rec r, List<String> items, List<Runnable> acts) { }
+    void extraActions(final Rec r, List<String> items, List<Runnable> acts) {
+        // "תמלל" - רק כשהעוזר מציע תמלול (ecosystem 2.3 שלב ב'). ממתין לחוזה בעוזר.
+        if (canTranscribe && !r.stock) {
+            items.add("תמלל");
+            acts.add(new Runnable() {
+                @Override public void run() {
+                    ui.message("תמלול", "התמלול יתבצע ב\"עוזר אישי\". החיבור יושלם כשהעוזר יפרסם את ממשק התמלול.");
+                }
+            });
+        }
+    }
 
     void rename(final Rec r) {
         ui.input("שינוי שם", r.title(), new Ui.OnText() {
