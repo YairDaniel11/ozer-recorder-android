@@ -77,8 +77,10 @@ jobs:
           name: ozer-recorder
           path: app/build/outputs/apk/debug/*.apk
 
+      # פרסום גרסה רק בהפעלה ידנית (workflow_dispatch) ורק אחרי אישור מפורש של המשתמש.
+      # בכל push: בנייה, בדיקות ו-APK כ-artifact בלבד.
       - name: Publish to GitHub Release
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
