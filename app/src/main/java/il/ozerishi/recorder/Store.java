@@ -47,11 +47,66 @@ final class Store {
         return Build.VERSION.SDK_INT >= 29;
     }
 
-    /** התיקייה המשותפת עם העוזר (עד אנדרואיד 9). */
+    /** התיקייה לשמירת הקלטות חדשות (עד אנדרואיד 9): לפי הבחירה בהגדרות, אחרת הזיכרון הפנימי (משותף עם העוזר). */
     static File dir(Context c) {
+        String root = Prefs.saveRoot(c);
+        if (root.length() > 0 && !scoped()) {
+            File d = dirOn(c, new File(root));
+            if (d != null) return d;
+        }
+        return defaultDir(c);
+    }
+
+    private static File defaultDir(Context c) {
         File d = new File(Files.dataDir(c), "recordings");
         d.mkdirs();
         return d;
+    }
+
+    /**
+     * תיקיית ההקלטות באחסון נתון: Ozer/recordings אם אפשר לכתוב שם, אחרת התיקייה הפרטית של האפליקציה בכרטיס
+     * (אנדרואיד 4.4 ומעלה מרשה רק אותה בכרטיס זיכרון). null אם אין כתיבה בכלל.
+     */
+    static File dirOn(Context c, File root) {
+        File primary = Environment.getExternalStorageDirectory();
+        if (root.equals(primary)) return defaultDir(c);
+        if (!root.isDirectory()) return null;
+        File d = new File(new File(root, "Ozer"), "recordings");
+        if ((d.isDirectory() || d.mkdirs()) && d.canWrite()) return d;
+        try {
+            File[] ext = c.getExternalFilesDirs(null);
+            if (ext != null) {
+                for (File e : ext) {
+                    if (e == null || !e.getAbsolutePath().startsWith(root.getAbsolutePath() + "/")) continue;
+                    File r = new File(e, "recordings");
+                    if ((r.isDirectory() || r.mkdirs()) && r.canWrite()) return r;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** אחסונים שאפשר לשמור בהם (עד אנדרואיד 9): הפנימי ראשון, אחריו כרטיסי זיכרון שאפשר לכתוב בהם. */
+    static List<File> volumes(Context c) {
+        List<File> out = new ArrayList<>();
+        for (File r : roots(c)) if (dirOn(c, r) != null) out.add(r);
+        return out;
+    }
+
+    static String volumeName(Context c, File root, int index) {
+        return root.equals(Environment.getExternalStorageDirectory()) ? "זיכרון פנימי" : "כרטיס זיכרון" + (index > 1 ? " " + index : "");
+    }
+
+    /** כל התיקיות שבהן יש הקלטות שלנו (הנוכחית וגם של אחסונים אחרים, כדי שהרשימה תהיה שלמה אחרי החלפת מקום). */
+    private static List<File> allDirs(Context c) {
+        List<File> out = new ArrayList<>();
+        out.add(dir(c));
+        for (File r : roots(c)) {
+            File d = dirOn(c, r);
+            if (d != null && !out.contains(d)) out.add(d);
+        }
+        return out;
     }
 
     /** התיקייה היחסית ב-MediaStore (אנדרואיד 10+). Recordings קיים כתיקיית שמע רק מאנדרואיד 12. */
@@ -193,9 +248,11 @@ final class Store {
             out.addAll(queryOwn(c));
         } else {
             recoverSegments(c);
-            File[] all = dir(c).listFiles();
-            if (all != null) {
-                for (File f : all) if (f.isFile() && Fmt.isAudio(f.getName())) out.add(fromFile(f, false));
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (File d : allDirs(c)) {
+                File[] all = d.listFiles();
+                if (all == null) continue;
+                for (File f : all) if (f.isFile() && Fmt.isAudio(f.getName()) && seen.add(f.getName())) out.add(fromFile(f, false));
             }
         }
         for (Rec r : out) if (r.durationMs < 0) r.durationMs = Meta.duration(c, r.id);
@@ -433,7 +490,11 @@ final class Store {
      */
     static void recoverSegments(Context c) {
         if (Engine.get().state() != Engine.IDLE) return;
-        File[] all = dir(c).listFiles();
+        for (File d : allDirs(c)) recoverSegments(c, d);
+    }
+
+    private static void recoverSegments(Context c, File dir) {
+        File[] all = dir.listFiles();
         if (all == null) return;
         Map<String, TreeMap<Integer, File>> groups = new TreeMap<>();
         for (File f : all) {
@@ -444,8 +505,8 @@ final class Store {
             g.put(Integer.parseInt(m.group(2)), f);
         }
         for (Map.Entry<String, TreeMap<Integer, File>> e : groups.entrySet()) {
-            File out = new File(dir(c), e.getKey() + ".m4a");
-            for (int i = 2; out.exists(); i++) out = new File(dir(c), e.getKey() + " (" + i + ").m4a");
+            File out = new File(dir, e.getKey() + ".m4a");
+            for (int i = 2; out.exists(); i++) out = new File(dir, e.getKey() + " (" + i + ").m4a");
             List<File> parts = new ArrayList<>(e.getValue().values());
             long us = Mp4Join.join(parts, out);
             if (us > 0) {

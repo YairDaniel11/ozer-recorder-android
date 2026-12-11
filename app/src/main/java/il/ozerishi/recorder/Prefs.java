@@ -80,6 +80,10 @@ final class Prefs {
 
     // ----- מצב (לא הגדרות) -----
     /** כבר ביקשנו הרשאות פעם אחת. */
+    /** שורש האחסון לשמירת הקלטות (עד אנדרואיד 9): נתיב, או "" = הזיכרון הפנימי (ברירת מחדל). */
+    static String saveRoot(Context c) { return sp(c).getString("save_root", ""); }
+    static void setSaveRoot(Context c, String root) { sp(c).edit().putString("save_root", root == null ? "" : root).apply(); }
+
     static boolean askedPerm(Context c) { return sp(c).getBoolean("asked_perm", false); }
     static void setAskedPerm(Context c) { sp(c).edit().putBoolean("asked_perm", true).apply(); }
 

@@ -85,7 +85,13 @@ public class SettingsActivity extends Activity {
         toggle("הקלטות המקליט המקורי ברשימה", "/sdcard/recordings, קריאה בלבד", Prefs.showStock(this), new Toggle() {
             @Override public void set(boolean v) { Prefs.setShowStock(SettingsActivity.this, v); }
         });
-        info("מיקום ההקלטות", Store.where(this));
+        if (Store.scoped()) {
+            info("מיקום ההקלטות", Store.where(this) + "\n(באנדרואיד 10 ומעלה המערכת קובעת את התיקייה)");
+        } else {
+            row("מיקום ההקלטות", saveLocationLabel(), new Runnable() {
+                @Override public void run() { chooseLocation(); }
+            });
+        }
 
         extraSections();
 
@@ -197,6 +203,45 @@ public class SettingsActivity extends Activity {
                 }, "root").start();
             }
         }, null);
+    }
+
+    /** שם האחסון הנוכחי + הנתיב. */
+    private String saveLocationLabel() {
+        java.io.File cur = Store.dir(this);
+        java.util.List<java.io.File> vols = Store.volumes(this);
+        String name = "זיכרון פנימי";
+        for (int i = 0; i < vols.size(); i++) {
+            if (cur.getAbsolutePath().startsWith(vols.get(i).getAbsolutePath() + "/")) name = Store.volumeName(this, vols.get(i), i);
+        }
+        return name + "\n" + cur.getAbsolutePath();
+    }
+
+    /** בחירת אחסון להקלטות חדשות (זיכרון פנימי או כרטיס זיכרון). הקלטות קיימות נשארות במקומן וממשיכות להופיע ברשימה. */
+    void chooseLocation() {
+        if (Engine.get().active()) {
+            ui.message("מיקום ההקלטות", "אי אפשר לשנות מיקום באמצע הקלטה.");
+            return;
+        }
+        final java.util.List<java.io.File> vols = Store.volumes(this);
+        if (vols.size() < 2) {
+            ui.message("מיקום ההקלטות", "לא נמצא כרטיס זיכרון שאפשר לכתוב בו.\nההקלטות נשמרות בזיכרון הפנימי:\n" + Store.dir(this).getAbsolutePath());
+            return;
+        }
+        String[] names = new String[vols.size()];
+        int sel = 0;
+        String cur = Prefs.saveRoot(this);
+        for (int i = 0; i < names.length; i++) {
+            java.io.File d = Store.dirOn(this, vols.get(i));
+            names[i] = Store.volumeName(this, vols.get(i), i) + (d != null ? "\n" + d.getAbsolutePath() : "");
+            if (cur.equals(vols.get(i).getAbsolutePath())) sel = i;
+        }
+        ui.choose("מיקום ההקלטות", names, sel, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                // הפנימי נשמר כ"" (ברירת המחדל, כך שמשותף עם העוזר גם אם הנתיב ישתנה)
+                Prefs.setSaveRoot(SettingsActivity.this, i == 0 ? "" : vols.get(i).getAbsolutePath());
+                rebuild();
+            }
+        });
     }
 
     void restore() {

@@ -75,11 +75,12 @@ final class Backup {
 
     /**
      * מפתחות ב-Prefs שאינם הגדרות ולא עוברים בגיבוי (מצב של המכשיר הזה / של רגע מסוים):
+     * save_root - נתיב של אחסון ספציפי למכשיר (כרטיס זיכרון);
      * asked_perm - שאלה חד-פעמית על הרשאות;
      * update_check, update_later_tag, update_later_at - מתי נבדק עדכון ואיזו גרסה נדחתה.
      */
     static final String[] EXCLUDED = {
-            "asked_perm", "update_check", "update_later_tag", "update_later_at",
+            "save_root", "asked_perm", "update_check", "update_later_tag", "update_later_at",
     };
 
     static boolean excluded(String key) {
