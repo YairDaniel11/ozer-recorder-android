@@ -136,7 +136,7 @@ public class SettingsActivity extends Activity {
         });
 
         list.addView(ui.section("אודות"));
-        info("מקליט", "אפליקציה נלווית ל\"עוזר אישי\". עובדת לגמרי לבד, בלי רשת (חוץ מבדיקת עדכונים).\n"
+        info("מקליט קול", "אפליקציה נלווית ל\"עוזר אישי\". עובדת לגמרי לבד, בלי רשת (חוץ מבדיקת עדכונים).\n"
                 + "github.com/YairDaniel11/ozer-recorder-android");
     }
 

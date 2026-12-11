@@ -32,7 +32,7 @@ public class MainActivity extends Activity implements Engine.Listener {
 
     private Ui ui;
     private TextView timer, stateText, info, msg, marksText, keysHelp;
-    private TextView mainBtn, stopBtn, markBtn;
+    private TextView mainBtn, stopBtn, markBtn, cancelBtn;
     private Meter meter;
     private int shownState = -1;
     private String pendingName;
@@ -71,7 +71,7 @@ public class MainActivity extends Activity implements Engine.Listener {
 
         // פס עליון
         LinearLayout bar = ui.row();
-        TextView title = ui.text("מקליט", 22, ui.onSurface, true);
+        TextView title = ui.text("מקליט קול", 20, ui.onSurface, true);
         bar.addView(title, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView recs = ui.chip("הקלטות");
         recs.setOnClickListener(new View.OnClickListener() {
@@ -122,6 +122,11 @@ public class MainActivity extends Activity implements Engine.Listener {
         row.addView(stopBtn, ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 0, 0, 4, 0));
         row.addView(markBtn, ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 4, 0, 0, 0));
         root.addView(row);
+        cancelBtn = ui.tonal("ביטול הקלטה");
+        cancelBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { confirmCancel(); }
+        });
+        root.addView(cancelBtn, ui.margins(Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 0, 8, 0, 0));
 
         msg = ui.text("", 15, ui.onSurface, false);
         msg.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(4));
@@ -190,6 +195,8 @@ public class MainActivity extends Activity implements Engine.Listener {
             }
             boolean active = e.active();
             stopBtn.setEnabled(active);
+            cancelBtn.setEnabled(active);
+            cancelBtn.setAlpha(active ? 1f : 0.45f);
             markBtn.setEnabled(active);
             stopBtn.setAlpha(active ? 1f : 0.45f);
             markBtn.setAlpha(active ? 1f : 0.45f);
@@ -314,6 +321,15 @@ public class MainActivity extends Activity implements Engine.Listener {
                 break;
         }
         return super.onKeyDown(code, ev);
+    }
+
+    /** ביטול הקלטה: מוחק אותה. עם אישור (אישור משמאל, חזרה מימין). */
+    void confirmCancel() {
+        if (!Engine.get().active()) return;
+        ui.confirm("ביטול הקלטה", "ההקלטה שנעשתה עד עכשיו (" + Fmt.clock(Engine.get().elapsedMs())
+                + ") תימחק ולא תישמר. אי אפשר לשחזר.", "מחק", "חזרה", new Runnable() {
+            @Override public void run() { report(Engine.get().cancel()); }
+        }, null);
     }
 
     void menu() {

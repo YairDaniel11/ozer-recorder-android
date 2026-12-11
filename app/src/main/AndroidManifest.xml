@@ -36,7 +36,7 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application
-        android:label="מקליט"
+        android:label="מקליט קול"
         android:icon="@drawable/ic_launcher"
         android:allowBackup="true"
         android:supportsRtl="true"

@@ -250,6 +250,15 @@ final class Engine {
 
     /** עוצר ושומר (ברקע). reason = הודעה לפני "נשמר" (למשל "האחסון מלא"). */
     String stop(final String reason) {
+        return finish(reason, false);
+    }
+
+    /** ביטול: עוצר ומוחק את ההקלטה בלי לשמור (המסך מבקש אישור לפני). */
+    String cancel() {
+        return finish(null, true);
+    }
+
+    private String finish(final String reason, final boolean discard) {
         if (state == SAVING) return null;
         if (!active()) return "לא מקליט כרגע.";
         if (state == RECORDING) accMs += SystemClock.elapsedRealtime() - runSince;
@@ -272,8 +281,8 @@ final class Engine {
                 }
                 Rec r = null;
                 try {
-                    r = Store.finish(ctx, tg, ok, dur);
-                    if (r != null) Meta.put(ctx, r.id, dur, mk);
+                    r = Store.finish(ctx, tg, ok && !discard, dur);
+                    if (r != null && !discard) Meta.put(ctx, r.id, dur, mk);
                 } catch (Throwable t) {
                     Files.log("שמירה: " + t);
                 }
@@ -282,7 +291,11 @@ final class Engine {
                     @Override public void run() {
                         track = null;
                         target = null;
-                        if (saved != null) {
+                        if (discard) {
+                            message = "ההקלטה בוטלה ונמחקה.";
+                            messageError = false;
+                            Files.log("הקלטה בוטלה: " + dur + " מ\"ש");
+                        } else if (saved != null) {
                             last = saved;
                             message = (reason != null ? reason + " " : "") + "נשמר: " + saved.title() + " (" + Fmt.clock(dur) + ")";
                             messageError = reason != null;

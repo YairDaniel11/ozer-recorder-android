@@ -169,7 +169,7 @@ public class RecService extends Service implements Engine.Listener {
         int f = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= 23) f |= PendingIntent.FLAG_IMMUTABLE;
         b.setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle("מקליט")
+                .setContentTitle("מקליט קול")
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
