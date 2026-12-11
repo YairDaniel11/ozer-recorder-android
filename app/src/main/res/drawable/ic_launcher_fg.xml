@@ -1,7 +1,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="30" android:translateY="30">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M24,28c2.76,0 4.98,-2.24 4.98,-5L29,13c0,-2.76 -2.24,-5 -5,-5s-5,2.24 -5,5v10c0,2.76 2.24,5 5,5zM32.8,23c0,5 -4.23,8.5 -8.8,8.5S15.2,28 15.2,23L12.4,23c0,5.68 4.53,10.38 10,11.2L22.4,39h3.2v-4.8c5.47,-0.8 10,-5.52 10,-11.2h-2.8z"/>
-        <path android:fillColor="#FFE53935" android:pathData="M37,5a4,4 0,1 1,0 8a4,4 0,1 1,0 -8z"/>
+    <!-- אייקון 3: כפתור הקלטה אדום עם מיקרופון. מוקטן ל-80% כדי להישאר באזור הבטוח של האייקון האדפטיבי -->
+    <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="54" android:pivotY="54">
+        <path android:strokeColor="#E5262B" android:strokeAlpha="0.45" android:strokeWidth="3"
+            android:pathData="M54,14a40,40 0,1 1,0 80a40,40 0,1 1,0 -80z"/>
+        <path android:fillColor="#E5262B" android:pathData="M54,20a34,34 0,1 1,0 68a34,34 0,1 1,0 -68z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M54,34a8,8 0,0 1,8 8v12a8,8 0,0 1,-16 0v-12a8,8 0,0 1,8 -8z"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+            android:pathData="M40,52a14,14 0,0 0,28 0"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+            android:pathData="M54,66v8M47,74h14"/>
     </group>
 </vector>
