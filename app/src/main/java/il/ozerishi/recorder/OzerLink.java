@@ -6,10 +6,8 @@ import android.os.Bundle;
 
 /**
  * הכיוון ההפוך של ה-Link: המקליט שואל את "עוזר אישי" (il.ozerishi) על שירותים שהוא מציע.
- * docs/ecosystem.md בעוזר, 2.3 שלב ב': Provider בשם il.ozerishi.link עם transcribe(path) - עוד לא קיים.
- *
- * ממתין (pending): החוזה של התמלול בעוזר עוד לא נקבע. לכן canTranscribe מחזיר false תמיד, וכפתור "תמלל"
- * לא מוצג. כשהעוזר יפרסם את החוזה - לממש כאן לפי ה-info שלו (2.1: api, version), בלי לנחש שמות.
+ * החוזה בעוזר: docs/ecosystem.md 2.3 שלב ב', ‏LinkProvider.java. פירוט: docs/link.md, "העוזר כשירות למקליט".
+ * כל הקריאות חוסמות (binder) - לא מהתהליכון הראשי.
  */
 final class OzerLink {
     private OzerLink() {}
@@ -37,11 +35,41 @@ final class OzerLink {
         }
     }
 
-    /** האם העוזר מציע תמלול. ממתין לחוזה בעוזר - כרגע תמיד false (ראו למעלה). */
+    /** האם העוזר מציע תמלול: info.transcribe=true (עוזר ישן בלי תמלול - false). */
     static boolean canTranscribe(Context c) {
         Bundle info = info(c);
-        if (info == null) return false;
-        // TODO: לפי החוזה שהעוזר יפרסם ל-transcribe (ecosystem 2.3 שלב ב')
-        return false;
+        return info != null && info.getBoolean("transcribe", false);
     }
+
+    /** שליחה לתמלול: ok, queued (כמה לפניו בתור), out (נתיב ה-txt). בכישלון ok=false ו-error בעברית. אף פעם null. */
+    static Bundle transcribe(Context c, String path) {
+        return call(c, "transcribe", path);
+    }
+
+    /** בדיקה בלי broadcast: ok, ready (boolean), text (כשמוכן), out. */
+    static Bundle transcript(Context c, String path) {
+        return call(c, "transcript", path);
+    }
+
+    private static Bundle call(Context c, String method, String path) {
+        Bundle fail = new Bundle();
+        fail.putBoolean("ok", false);
+        try {
+            Bundle extras = new Bundle();
+            extras.putString("path", path);
+            Bundle b = c.getContentResolver().call(URI, method, null, extras);
+            if (b != null) return b;
+            fail.putString("error", "העוזר לא ענה.");
+        } catch (SecurityException e) {
+            fail.putString("error", "אין הרשאה לדבר עם \"עוזר אישי\" (חתימה שונה).");
+        } catch (Throwable t) {
+            Files.log("OzerLink " + method + ": " + t);
+            fail.putString("error", "אי אפשר להתחבר ל\"עוזר אישי\". כדאי לעדכן אותו.");
+        }
+        return fail;
+    }
+
+    /** broadcast שהעוזר שולח בסיום תמלול (receiverPermission=il.ozerishi.permission.LINK): path, out, ok, text, error. */
+    static final String ACTION_TRANSCRIBED = "il.ozerishi.action.TRANSCRIBED";
+    static final String PERMISSION = "il.ozerishi.permission.LINK";
 }

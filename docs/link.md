@@ -63,5 +63,13 @@ context.startActivity(i);
 - `format`: `m4a` / `wav` / `amr` (המקליט המקורי) / `3gp`...
 - `source`: `own` / `stock`. `bookmarks`: מילישניות מתחילת ההקלטה.
 
-## העוזר כשירות למקליט (הכיוון ההפוך)
-כפתור "תמלל" ברשימת ההקלטות יוצג רק כשהעוזר חושף תמלול דרך `content://il.ozerishi.link` (‏ecosystem 2.3 שלב ב'). **ממתין:** החוזה בעוזר עוד לא נקבע. המקליט כבר קורא ל-`info` של העוזר (בתוך try/catch) ב-`OzerLink.java`, ו-`canTranscribe` מחזיר false עד שהחוזה יפורסם. קבצי WAV של המקליט (16kHz מונו) הם בדיוק הפורמט שמנוע ההכתבה של העוזר מקבל.
+## העוזר כשירות למקליט (הכיוון ההפוך): תמלול
+החוזה מוגדר בעוזר (ecosystem 2.3 שלב ב', ‏`LinkProvider.java`). המקליט משתמש בו ב-`OzerLink.java`, ורק ב-`call`:
+
+- Authority: `content://il.ozerishi.link`, מוגן ב-`il.ozerishi.permission.LINK` (אותה הרשאה). בכל קריאה try/catch: עוזר ישן בלי Provider, או בלי הרשאה, פשוט לא מציע תמלול.
+- `info` -> `ok`, `api`, `version`, `transcribe` (boolean). הכפתור "תמלל" ברשימה מוצג רק כש-`transcribe=true` וההקלטה היא שלנו (לא של המקליט המקורי).
+- `transcript` (extras: `path`) -> `ok`, `ready`, `text`, `out`. נשאל לפני השליחה: אם התמלול כבר מוכן, מציגים אותו.
+- `transcribe` (extras: `path` - נתיב מלא לקובץ; WAV מונו 16kHz הכי מהיר) -> מיד: `ok`, `queued` (כמה לפניו בתור), `out` (נתיב ה-txt, `Ozer/תמלולים/<שם>.txt`). בכישלון `ok=false` ו-`error` בעברית.
+- בסיום, broadcast ‏`il.ozerishi.action.TRANSCRIBED` עם `receiverPermission=il.ozerishi.permission.LINK`: `path`, `out`, `ok`, `text` (עד 4000 תווים), `error`. המקליט מאזין לו (receiver דינמי) כל עוד רשימת ההקלטות פתוחה, ומציג את התוצאה.
+- הקלטה בלי נתיב קובץ (אנדרואיד 10 ומעלה, רק `content://`) לא נשלחת: מוצגת הודעה שאי אפשר כרגע.
+- הקריאות רצות ברקע (לא בתהליכון הראשי).

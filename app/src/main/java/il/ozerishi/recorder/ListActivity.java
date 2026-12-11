@@ -1,7 +1,10 @@
 package il.ozerishi.recorder;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
 import android.net.Uri;
@@ -134,9 +137,43 @@ public class ListActivity extends Activity implements Engine.Listener {
         setContentView(sv);
     }
 
+    /** סיום תמלול בעוזר (כשהרשימה פתוחה): מציג את התוצאה. */
+    private final BroadcastReceiver transcribed = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            showTranscript(i.getStringExtra("path"), i.getBooleanExtra("ok", false),
+                    i.getStringExtra("text"), i.getStringExtra("out"), i.getStringExtra("error"));
+        }
+    };
+    private boolean receiving;
+
+    private void listenTranscribed() {
+        if (receiving) return;
+        try {
+            IntentFilter f = new IntentFilter(OzerLink.ACTION_TRANSCRIBED);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(transcribed, f, OzerLink.PERMISSION, null, Context.RECEIVER_EXPORTED);
+            else registerReceiver(transcribed, f, OzerLink.PERMISSION, null);
+            receiving = true;
+        } catch (Throwable t) {
+            Files.log("receiver תמלול: " + t);
+        }
+    }
+
+    private void showTranscript(String path, boolean ok, String text, String out, String error) {
+        if (isFinishing()) return;
+        String name = path == null ? "" : new java.io.File(path).getName();
+        if (!ok) {
+            ui.message("תמלול נכשל", (name.length() > 0 ? name + "\n" : "") + (error != null ? error : "התמלול לא הצליח."));
+            return;
+        }
+        String body = text == null || text.length() == 0 ? "לא זוהה דיבור." : text;
+        ui.message("התמלול מוכן" + (name.length() > 0 ? ": " + name : ""),
+                body + (out != null && out.length() > 0 ? "\n\nהטקסט המלא נשמר ב:\n" + out : ""));
+    }
+
     @Override protected void onResume() {
         super.onResume();
         Engine.get().add(this);
+        listenTranscribed();
         shownState = Engine.get().state();
         load();
     }
@@ -148,6 +185,10 @@ public class ListActivity extends Activity implements Engine.Listener {
 
     @Override protected void onStop() {
         stopPlay();
+        if (receiving) {
+            try { unregisterReceiver(transcribed); } catch (Throwable ignored) { }
+            receiving = false;
+        }
         super.onStop();
     }
 
@@ -456,15 +497,46 @@ public class ListActivity extends Activity implements Engine.Listener {
 
     /** פעולות נוספות (למשל "תמלל" כשהעוזר מציע תמלול). */
     void extraActions(final Rec r, List<String> items, List<Runnable> acts) {
-        // "תמלל" - רק כשהעוזר מציע תמלול (ecosystem 2.3 שלב ב'). ממתין לחוזה בעוזר.
+        // "תמלל" - רק כשהעוזר מציע תמלול (info.transcribe). הקלטות המקליט המקורי (AMR) לא נשלחות.
         if (canTranscribe && !r.stock) {
             items.add("תמלל");
             acts.add(new Runnable() {
-                @Override public void run() {
-                    ui.message("תמלול", "התמלול יתבצע ב\"עוזר אישי\". החיבור יושלם כשהעוזר יפרסם את ממשק התמלול.");
-                }
+                @Override public void run() { transcribe(r); }
             });
         }
+    }
+
+    /** תמלול בעוזר: אם כבר מוכן - מציג; אחרת שולח לתור. הקריאות לעוזר ברקע. */
+    void transcribe(final Rec r) {
+        final String path = r.path();
+        if (path.length() == 0) {
+            ui.message("תמלול", "אי אפשר לתמלל את ההקלטה הזו כרגע: היא שמורה דרך המערכת (אנדרואיד 10 ומעלה) ואין לה נתיב קובץ שהעוזר יכול לקרוא.");
+            return;
+        }
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Bundle t = OzerLink.transcript(app, path);
+                final Bundle res = t.getBoolean("ok", false) && t.getBoolean("ready", false) ? t : OzerLink.transcribe(app, path);
+                final boolean ready = res == t;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing()) return;
+                        if (!res.getBoolean("ok", false)) {
+                            String e = res.getString("error");
+                            ui.message("תמלול", e != null ? e : "השליחה לעוזר נכשלה.");
+                        } else if (ready) {
+                            showTranscript(path, true, res.getString("text"), res.getString("out"), null);
+                        } else {
+                            int q = res.getInt("queued", 0);
+                            ui.message("תמלול", "נשלח לתמלול בעוזר" + (q > 0 ? " (" + q + " לפניו בתור)" : "")
+                                    + ".\nהתמלול ייקח בערך כמו אורך ההקלטה. התוצאה תופיע בעוזר, תישמר ב:\n" + res.getString("out")
+                                    + "\nואם הרשימה פתוחה, היא תוצג גם כאן.");
+                        }
+                    }
+                });
+            }
+        }, "transcribe").start();
     }
 
     void rename(final Rec r) {

@@ -20,7 +20,7 @@
 - `Store` - קבצים: עד 28 `Ozer/recordings` (משותף עם העוזר); מ-29 MediaStore. גם `/sdcard/recordings` של המקליט המקורי (קריאה בלבד, ייבוא).
 - `Meta` - משך וסימניות ב-`files/meta.json` הפרטי.
 - `ListActivity` - רשימה ונגן. `SettingsActivity` - הגדרות, גיבוי, root.
-- `Link` - ספק `il.ozerishi.recorder.link` (רק `call`), JSON דרך `LinkJson`. `OzerLink` - הכיוון ההפוך (תמלול בעוזר - ממתין לחוזה).
+- `Link` - ספק `il.ozerishi.recorder.link` (רק `call`), JSON דרך `LinkJson`. `OzerLink` - הכיוון ההפוך (תמלול בעוזר, ראו docs/link.md).
 - `Root` - su אופציונלי: `pm disable-user`/`pm enable` ל-`com.android.soundrecorder`, גיבוי ה-prefs שלו ליומן ב-`Ozer/originals`.
 - מועתקים מהעוזר (commit 9f4977b): `Ui`, `Updater`, `HebDate`, `Backup`, styles, keystore. לסמן בהערה כל שינוי.
 
