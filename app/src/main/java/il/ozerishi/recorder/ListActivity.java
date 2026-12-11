@@ -85,15 +85,15 @@ public class ListActivity extends Activity implements Engine.Listener {
         });
         playerCard.addView(seek, ui.margins(Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 0, 6, 0, 6));
         LinearLayout r1 = ui.row();
-        TextView back = ui.tonal("10- שנ'");
+        TextView back = compact(ui.tonal("10- שנ'"));
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { skip(-10000); }
         });
-        playBtn = ui.filled("השהיה");
+        playBtn = compact(ui.filled("השהיה"));
         playBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { playPause(); }
         });
-        TextView fwd = ui.tonal("10+ שנ'");
+        TextView fwd = compact(ui.tonal("10+ שנ'"));
         fwd.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { skip(10000); }
         });
@@ -102,15 +102,15 @@ public class ListActivity extends Activity implements Engine.Listener {
         r1.addView(fwd, ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 4, 0, 0, 0));
         playerCard.addView(r1);
         LinearLayout r2 = ui.row();
-        TextView prevMark = ui.tonal("סימנייה קודמת");
+        TextView prevMark = compact(ui.tonal("סימנייה קודמת"));
         prevMark.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { jumpMark(false); }
         });
-        TextView nextMark = ui.tonal("סימנייה הבאה");
+        TextView nextMark = compact(ui.tonal("סימנייה הבאה"));
         nextMark.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { jumpMark(true); }
         });
-        TextView stop = ui.tonal("סגירה");
+        TextView stop = compact(ui.tonal("סגירה"));
         stop.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { stopPlay(); }
         });
@@ -425,27 +425,33 @@ public class ListActivity extends Activity implements Engine.Listener {
     void actions(final Rec r) {
         final List<String> items = new ArrayList<>();
         final List<Runnable> acts = new ArrayList<>();
-        items.add("השמעה");
-        acts.add(new Runnable() { @Override public void run() { play(r); } });
+        // סדר: שינוי שם, מחיקה, שיתוף, פרטים (השמעה - באישור על השורה)
         if (r.stock) {
             items.add("ייבוא להקלטות שלי");
             acts.add(new Runnable() { @Override public void run() { importStock(r); } });
         } else {
             items.add("שינוי שם");
             acts.add(new Runnable() { @Override public void run() { rename(r); } });
-        }
-        items.add("שיתוף");
-        acts.add(new Runnable() { @Override public void run() { share(r); } });
-        extraActions(r, items, acts);
-        if (!r.stock) {
             items.add("מחיקה");
             acts.add(new Runnable() { @Override public void run() { delete(r); } });
         }
+        items.add("שיתוף");
+        acts.add(new Runnable() { @Override public void run() { share(r); } });
         items.add("פרטים");
         acts.add(new Runnable() { @Override public void run() { details(r, true); } });
+        extraActions(r, items, acts);
         ui.choose(r.title(), items.toArray(new String[0]), -1, new Ui.OnChoose() {
             @Override public void onChoose(int i) { acts.get(i).run(); }
         });
+    }
+
+    /** כפתור צר במסך קטן: שתי שורות, ריפוד קטן, בלי חיתוך. */
+    private TextView compact(TextView b) {
+        b.setSingleLine(false);
+        b.setMaxLines(2);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setPadding(ui.dp(3), ui.dp(6), ui.dp(3), ui.dp(6));
+        return b;
     }
 
     /** פעולות נוספות (למשל "תמלל" כשהעוזר מציע תמלול). */

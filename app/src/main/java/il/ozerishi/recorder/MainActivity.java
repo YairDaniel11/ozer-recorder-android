@@ -202,7 +202,10 @@ public class MainActivity extends Activity implements Engine.Listener {
         int n = e.marks().size();
         marksText.setText(n == 0 ? "" : n == 1 ? "סימנייה אחת" : n + " סימניות");
         String m = e.message();
-        msg.setText(m == null ? "" : m);
+        // שורת ההודעה ריקה = מוסתרת (אחרת מוצגת כריבוע ריק כשמקבלת מיקוד)
+        boolean has = m != null && m.length() > 0;
+        msg.setVisibility(has ? View.VISIBLE : View.GONE);
+        msg.setText(has ? m : "");
         msg.setTextColor(e.messageError() ? ui.error : ui.onSurface);
     }
 
