@@ -29,6 +29,17 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      # הקוד המשותף (תאריך עברי, זמני היום, גיבוי...) זהה לגרסה ב-ozer-common. ראו שם את README.
+      - name: Shared code matches ozer-common
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          if git clone --depth 1 https://github.com/YairDaniel11/ozer-common.git "$RUNNER_TEMP/ozer-common"; then
+            java "$RUNNER_TEMP/ozer-common/tools/DriftCheck.java" "$RUNNER_TEMP/ozer-common" .
+          else
+            echo "::warning::ozer-common is not on GitHub yet; drift check skipped"
+          fi
+
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
 

@@ -31,3 +31,5 @@
 - בבדיקות JVM מחלקות android הן סטאבים (`returnDefaultValues`), וגם org.json. JSON - רק `Backup.Json`/`Backup.quote`. מחלקות שנבדקות לא יטענו Handler וכדומה בזמן טעינה (לכן `SEGMENT` ב-`Fmt` ולא ב-`Store`).
 - `BackupTest.everyPrefsKeyIsClassified` קורא את `Prefs.java`: כל מפתח חדש חייב להיכנס ל-`Backup.KEYS` או `EXCLUDED`.
 - `Link.call` רץ ב-binder thread: עד שנייה, בלי UI, עם try/catch כללי.
+
+- קוד משותף (תאריך עברי, זמני היום, חגים, גיבוי, PrivateCopy): מקור האמת הוא המאגר ozer-common. לא לשנות עותק כאן לבד: לתקן שם ולהריץ `java tools/DriftCheck.java <ozer-common> <המאגר הזה> --sync`. ה-CI בודק שאין סטייה.
