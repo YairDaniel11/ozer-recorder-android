@@ -22,6 +22,8 @@ import java.util.TreeSet;
  *
  * מועתק מ-ozer-ishi-android (commit 9f4977b): אותו מבנה קובץ ({"type", "value"} לכל הגדרה), אותו מפענח JSON.
  * שונו: APP, FILE, KEYS, EXCLUDED וההחלה מחדש אחרי שחזור. החלק בלי Context נבדק ב-BackupTest.
+ * בדיקת הכותרת והגיבוי הקודם (recorder-backup.prev.json) - לפי BackupFormat, כמו בשאר האפליקציות.
+ * באנדרואיד 10+ נשמר גם עותק ב-Documents/Ozer (SharedBackup).
  */
 final class Backup {
     private Backup() { }
@@ -166,7 +168,7 @@ final class Backup {
     }
 
     static String dateText(long t) {
-        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new java.util.Date(t));
+        return BackupFormat.dateText(t);
     }
 
     /** מחרוזת JSON במירכאות (תווים שאינם ASCII נשארים כמו שהם - הקובץ ב-UTF-8). */
@@ -220,9 +222,10 @@ final class Backup {
         }
         if (!(root instanceof Map)) throw new IllegalArgumentException("זה לא קובץ גיבוי של המקליט.");
         Map<?, ?> m = (Map<?, ?>) root;
-        Object app = m.get("app");
         Object settings = m.get("settings");
-        if (app != null && !APP.equals(app)) throw new IllegalArgumentException("זה קובץ גיבוי של אפליקציה אחרת.");
+        // קובץ ישן בלי "app" עדיין מתקבל (היה כזה בגרסאות הראשונות). גיבוי מגרסת מבנה חדשה יותר כן מתקבל:
+        // כל הגדרה היא {"type", "value"} נפרדת, ומפתח לא מוכר פשוט מדולג (unknownKeysFromNewerVersionAreIgnored).
+        BackupFormat.check(m.get("app"), null, APP, FORMAT, "המקליט", true);
         if (!(settings instanceof Map)) throw new IllegalArgumentException("זה לא קובץ גיבוי של המקליט.");
         Parsed p = new Parsed();
         if (m.get("format") instanceof BigDecimal) p.format = ((BigDecimal) m.get("format")).intValue();
@@ -442,6 +445,19 @@ final class Backup {
         return new File(Files.dataDir(c), FILE);
     }
 
+    static File prevFile(Context c) {
+        return new File(Files.dataDir(c), BackupFormat.prevName(FILE));
+    }
+
+    /** כמה הגדרות בקובץ, או -1 אם אין/לא קריא. */
+    static int count(File f) {
+        try {
+            return f.isFile() ? parse(Files.readUtf8(f)).values.size() : -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     /** ה-versionName של האפליקציה ("v1.2"), או "" אם לא ידוע. */
     static String version(Context c) {
         try {
@@ -461,6 +477,11 @@ final class Backup {
     static synchronized File save(Context c) throws IOException {
         String text = json(c);
         File f = file(c);
+        File prev = prevFile(c);
+        if (BackupFormat.rotate(count(f), count(prev))) {
+            prev.delete();
+            f.renameTo(prev);
+        }
         File tmp = new File(f.getParentFile(), FILE + ".tmp");
         Files.writeUtf8(tmp, text, false);
         if (!tmp.renameTo(f)) {
@@ -471,6 +492,7 @@ final class Backup {
             }
         }
         Files.log("גיבוי הגדרות: " + f.getAbsolutePath());
+        SharedBackup.saveCopy(c, FILE, text);
         return f;
     }
 

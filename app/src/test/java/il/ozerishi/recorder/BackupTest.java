@@ -224,4 +224,19 @@ public class BackupTest {
     public void quoteEscapes() {
         assertEquals("\"a\\\"b\\\\c\\n\\u0001\"", Backup.quote("a\"b\\c\n\u0001"));
     }
+
+    @Test public void unifiedHeaderMessages() {
+        String[][] cases = {{"{\"app\":\"il.ozerishi.clock\",\"settings\":{}}", "אפליקציה אחרת"},
+                {"{\"app\":\"something\",\"settings\":{}}", "לא קובץ גיבוי"}};
+        for (String[] c : cases) {
+            try {
+                Backup.parse(c[0]);
+                fail("התקבל: " + c[0]);
+            } catch (IllegalArgumentException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains(c[1]));
+            }
+        }
+        // קובץ ישן בלי "app" עדיין מתקבל
+        assertEquals(0, Backup.parse("{\"format\":1,\"settings\":{}}").values.size());
+    }
 }

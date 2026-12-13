@@ -1,6 +1,7 @@
 package il.ozerishi.recorder;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -13,6 +14,8 @@ import android.widget.TextView;
 
 /** הגדרות: הקלטה, מראה, עדכונים ואודות. שורה = כותרת + ערך נוכחי; אישור פותח בחירה. */
 public class SettingsActivity extends Activity {
+    /** בחירת קובץ גיבוי בבוחר הקבצים של המערכת. */
+    private static final int REQ_RESTORE_FILE = 10;
     Ui ui;
     LinearLayout list;
 
@@ -158,6 +161,11 @@ public class SettingsActivity extends Activity {
         row("שחזור הגדרות", "מהקובץ " + Backup.FILE, new Runnable() {
             @Override public void run() { restore(); }
         });
+        row("שחזור מקובץ אחר", "בחירת קובץ גיבוי, למשל מ-Documents/Ozer אחרי התקנה מחדש", new Runnable() {
+            @Override public void run() {
+                if (!SharedBackup.pick(SettingsActivity.this, REQ_RESTORE_FILE)) ui.message("שחזור הגדרות", "אין במכשיר אפליקציה לבחירת קבצים.");
+            }
+        });
 
         list.addView(ui.section("עוזר אישי"));
         boolean ozer = OzerLink.installed(this);
@@ -244,17 +252,49 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_RESTORE_FILE || res != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            confirmRestore(Backup.parse(SharedBackup.readPicked(this, data.getData())));
+        } catch (Throwable t) {
+            ui.message("שחזור הגדרות", t.getMessage() != null ? t.getMessage() : "הקובץ לא נקרא.");
+        }
+    }
+
     void restore() {
         final Backup.Parsed p;
         try {
             p = Backup.readFile(this);
         } catch (java.io.FileNotFoundException e) {
-            ui.message("שחזור הגדרות", "לא נמצא קובץ גיבוי:\n" + Backup.file(this).getAbsolutePath());
+            ui.message("שחזור הגדרות", "לא נמצא קובץ גיבוי:\n" + Backup.file(this).getAbsolutePath()
+                    + "\n\nאפשר לבחור קובץ ב\"שחזור מקובץ אחר\".");
             return;
         } catch (Throwable t) {
             ui.message("שחזור הגדרות", t.getMessage() != null ? t.getMessage() : "הקובץ לא נקרא.");
             return;
         }
+        final java.io.File prev = Backup.prevFile(this);
+        if (!prev.isFile()) {
+            confirmRestore(p);
+            return;
+        }
+        ui.choose("שחזור הגדרות", new String[]{"הגיבוי האחרון (" + Backup.summary(p) + ")", "הגיבוי הקודם"}, 0, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                if (i == 0) {
+                    confirmRestore(p);
+                    return;
+                }
+                try {
+                    confirmRestore(Backup.parse(Files.readUtf8(prev)));
+                } catch (Throwable t) {
+                    ui.message("שחזור הגדרות", t.getMessage() != null ? t.getMessage() : "הקובץ לא נקרא.");
+                }
+            }
+        });
+    }
+
+    void confirmRestore(final Backup.Parsed p) {
         ui.confirm("שחזור הגדרות", Backup.summary(p) + ".\nההגדרות הנוכחיות יוחלפו.", "שחזר", "ביטול", new Runnable() {
             @Override public void run() {
                 int n = Backup.restore(SettingsActivity.this, p);
