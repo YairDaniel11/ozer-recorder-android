@@ -23,6 +23,27 @@ public class SettingsActivity extends Activity {
         Ui.applyTheme(this);
         super.onCreate(b);
         build();
+        // אחרי recreate (שינוי צבע, מצב או גודל טקסט) - המיקוד חוזר לשורה שבה עמדנו
+        if (b != null) focusAt(b.getInt(FOCUS, -1));
+    }
+
+    private static final String FOCUS = "focus_row";
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(FOCUS, focusIndex());
+    }
+
+    /** מקום השורה שבמיקוד בתוך הרשימה, או -1. */
+    private int focusIndex() {
+        View f = getCurrentFocus();
+        return f != null && list != null && f.getParent() == list ? list.indexOfChild(f) : -1;
+    }
+
+    private void focusAt(int i) {
+        if (i < 0 || list == null || i >= list.getChildCount()) return;
+        View v = list.getChildAt(i);
+        if (v.isFocusable()) v.requestFocus();
     }
 
     void build() {
@@ -42,7 +63,9 @@ public class SettingsActivity extends Activity {
 
     /** בונה מחדש אחרי שינוי מראה (צבע, מצב, גודל). */
     void rebuild() {
+        int i = focusIndex();
         build();
+        focusAt(i);
     }
 
     void fill() {
@@ -324,14 +347,14 @@ public class SettingsActivity extends Activity {
         return v;
     }
 
-    void toggle(String title, String sub, boolean on, final Toggle t) {
+    void toggle(String title, final String sub, boolean on, final Toggle t) {
         final boolean[] state = {on};
         final TextView[] v = new TextView[1];
         v[0] = row(title, (on ? "פועל" : "כבוי") + (sub != null ? " · " + sub : ""), new Runnable() {
             @Override public void run() {
                 state[0] = !state[0];
                 t.set(state[0]);
-                v[0].setText(state[0] ? "פועל" : "כבוי");
+                v[0].setText((state[0] ? "פועל" : "כבוי") + (sub != null ? " · " + sub : ""));
             }
         });
     }

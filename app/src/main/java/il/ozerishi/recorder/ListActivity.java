@@ -233,6 +233,11 @@ public class ListActivity extends Activity implements Engine.Listener {
     private final java.util.Map<String, TextView> detailViews = new java.util.HashMap<>();
 
     private void show(List<Rec> own, List<Rec> stock) {
+        // לפני הבנייה מחדש: על איזו שורה עמד המיקוד, כדי לחזור אליה (או לשכנה שלה אחרי מחיקה)
+        View f = getCurrentFocus();
+        boolean inList = f == null || f == list || inside(f, list);
+        String focusId = f != null && f.getTag() instanceof Rec ? ((Rec) f.getTag()).id : null;
+        int focusIdx = f != null && f.getParent() == list ? list.indexOfChild(f) : -1;
         list.removeAllViews();
         detailViews.clear();
         header.setText(own.isEmpty() ? "ההקלטות" : "ההקלטות (" + own.size() + ")");
@@ -254,16 +259,41 @@ public class ListActivity extends Activity implements Engine.Listener {
             }
         }
         if (playOnLoad != null) {
+            String id = playOnLoad;
+            playOnLoad = null;
             for (Rec r : own) {
-                if (r.id.equals(playOnLoad)) {
+                if (r.id.equals(id)) {
                     play(r);
-                    break;
+                    return;
                 }
             }
-            playOnLoad = null;
-        } else if (first != null && (getCurrentFocus() == null || getCurrentFocus() == list)) {
-            first.requestFocus();
         }
+        if (first == null || !inList) return;
+        View target = focusId != null ? rowOf(focusId) : null;
+        if (target == null && focusIdx >= 0) target = rowNear(focusIdx);
+        (target != null ? target : first).requestFocus();
+    }
+
+    private static boolean inside(View v, View parent) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == parent) return true;
+        return false;
+    }
+
+    /** השורה של ההקלטה (לפי המזהה), או null. */
+    private View rowOf(String id) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View v = list.getChildAt(i);
+            if (v.getTag() instanceof Rec && ((Rec) v.getTag()).id.equals(id)) return v;
+        }
+        return null;
+    }
+
+    /** השורה במקום idx, ואם אין שם שורה (נמחקה האחרונה, כותרת מקטע) - הקרובה לפניה ואחריה. */
+    private View rowNear(int idx) {
+        int n = list.getChildCount();
+        for (int i = Math.min(idx, n - 1); i >= 0; i--) if (list.getChildAt(i).getTag() instanceof Rec) return list.getChildAt(i);
+        for (int i = Math.max(0, idx); i < n; i++) if (list.getChildAt(i).getTag() instanceof Rec) return list.getChildAt(i);
+        return null;
     }
 
     private View row(final Rec r) {
@@ -448,6 +478,9 @@ public class ListActivity extends Activity implements Engine.Listener {
     }
 
     void stopPlay() {
+        // סגירת הנגן כשהמיקוד בתוכו: המיקוד חוזר לשורה שהושמעה (ולא קופץ למקום אקראי)
+        View f = getCurrentFocus();
+        View back = f != null && playerCard != null && playing != null && inside(f, playerCard) ? rowOf(playing.id) : null;
         main.removeCallbacks(ticker);
         if (player != null) {
             try {
@@ -459,6 +492,7 @@ public class ListActivity extends Activity implements Engine.Listener {
         }
         playing = null;
         if (playerCard != null) playerCard.setVisibility(View.GONE);
+        if (back != null) back.requestFocus();
     }
 
     // ---------- פעולות ----------
@@ -545,6 +579,7 @@ public class ListActivity extends Activity implements Engine.Listener {
                 if (playing != null && playing.id.equals(r.id)) stopPlay();
                 String err = Store.rename(ListActivity.this, r, text);
                 if (err != null) ui.message("שינוי שם", err);
+                else if (!Fmt.cleanName(text).equals(r.title())) Toast.makeText(ListActivity.this, "השם שונה", Toast.LENGTH_SHORT).show();
                 load();
             }
         });
@@ -659,6 +694,8 @@ public class ListActivity extends Activity implements Engine.Listener {
                 Rec r = focused();
                 if (r == null) r = playing;
                 if (r != null) actions(r);
+                else Toast.makeText(this, list.getChildCount() > 0 && rowNear(0) != null
+                        ? "עמוד על הקלטה ברשימה ואז לחץ תפריט" : "אין הקלטות", Toast.LENGTH_SHORT).show();
                 return true;
             }
             case KeyEvent.KEYCODE_DEL:

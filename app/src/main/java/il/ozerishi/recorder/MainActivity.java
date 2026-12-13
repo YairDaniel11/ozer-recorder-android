@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -36,6 +37,10 @@ public class MainActivity extends Activity implements Engine.Listener {
     private Meter meter;
     private int shownState = -1;
     private String pendingName;
+    /** המיקוד היה על כפתור שהושבת (למשל בזמן שמירה) - יחזור לכפתור הראשי כשאפשר. */
+    private boolean refocusMain;
+    /** אורך טקסט השעון שלפיו הותאם גודל הגופן (מ-"00:00" ל-"1:00:00"). */
+    private int timerChars = -1;
     /** המסך גלוי (Link: מאנדרואיד 11 אפשר להתחיל הקלטה מהרקע רק כשהמסך שלנו בחזית). */
     static volatile boolean visible;
 
@@ -90,6 +95,15 @@ public class MainActivity extends Activity implements Engine.Listener {
         timer = ui.text("00:00", 56, ui.onSurface, true);
         timer.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         timer.setGravity(Gravity.CENTER);
+        // שורה אחת תמיד: במסך צר או בגודל טקסט גדול הגופן מוקטן כדי שהשעון לא יישבר לשתי שורות
+        timer.setSingleLine(true);
+        timer.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (r - l != or - ol) timer.post(new Runnable() {
+                    @Override public void run() { fitTimer(); }
+                });
+            }
+        });
         card.addView(timer, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         stateText = ui.text("", 17, ui.primary, true);
         stateText.setGravity(Gravity.CENTER);
@@ -111,11 +125,11 @@ public class MainActivity extends Activity implements Engine.Listener {
         });
         root.addView(mainBtn, ui.margins(Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(56)), 0, 0, 0, 8));
         LinearLayout row = ui.row();
-        stopBtn = ui.tonal("עצור ושמור");
+        stopBtn = twoLines(ui.tonal("עצור ושמור"));
         stopBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { report(Engine.get().stop(null)); }
         });
-        markBtn = ui.tonal("סימנייה");
+        markBtn = twoLines(ui.tonal("סימנייה"));
         markBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { mark(); }
         });
@@ -152,6 +166,26 @@ public class MainActivity extends Activity implements Engine.Listener {
         mainBtn.requestFocus();
     }
 
+    /** כפתור בחצי רוחב: עד שתי שורות וריפוד צד קטן, כדי ש"עצור ושמור" לא ייחתך במסך צר. */
+    private TextView twoLines(TextView b) {
+        b.setSingleLine(false);
+        b.setMaxLines(2);
+        b.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
+        return b;
+    }
+
+    /** מקטין את גופן השעון כשהטקסט רחב מהשורה (גודל הבסיס: 56 כפול גודל הטקסט שנבחר). */
+    private void fitTimer() {
+        int w = timer.getWidth() - timer.getPaddingLeft() - timer.getPaddingRight();
+        if (w <= 0) return;
+        float base = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 56 * ui.scale, getResources().getDisplayMetrics());
+        Paint p = new Paint(timer.getPaint());
+        p.setTextSize(base);
+        float need = p.measureText(timer.getText().toString());
+        float px = need > w ? base * w / need * 0.96f : base;
+        if (Math.abs(px - timer.getTextSize()) > 0.5f) timer.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
+    }
+
     @Override protected void onResume() {
         super.onResume();
         Engine.get().add(this);
@@ -169,7 +203,13 @@ public class MainActivity extends Activity implements Engine.Listener {
     @Override public void onEngine() {
         Engine e = Engine.get();
         int st = e.state();
-        timer.setText(Fmt.clock(e.elapsedMs()));
+        View f = getCurrentFocus();
+        String clock = Fmt.clock(e.elapsedMs());
+        timer.setText(clock);
+        if (clock.length() != timerChars) {
+            timerChars = clock.length();
+            fitTimer();
+        }
         meter.set(st == Engine.RECORDING ? e.level() : 0);
         if (st != shownState) {
             shownState = st;
@@ -200,6 +240,10 @@ public class MainActivity extends Activity implements Engine.Listener {
             markBtn.setEnabled(active);
             stopBtn.setAlpha(active ? 1f : 0.45f);
             markBtn.setAlpha(active ? 1f : 0.45f);
+            // כפתור מושבת לא עוצר את החצים (באנדרואיד ישן אפשר היה לעמוד עליו בלי שיקרה כלום)
+            stopBtn.setFocusable(active);
+            cancelBtn.setFocusable(active);
+            markBtn.setFocusable(active);
             mainBtn.setEnabled(st != Engine.SAVING);
             boolean keep = active && Prefs.keepScreen(this);
             if (keep) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -211,9 +255,20 @@ public class MainActivity extends Activity implements Engine.Listener {
         String m = e.message();
         // שורת ההודעה ריקה = מוסתרת (אחרת מוצגת כריבוע ריק כשמקבלת מיקוד)
         boolean has = m != null && m.length() > 0;
+        // אישור על ההודעה משמיע רק כשהיא על ההקלטה שנשמרה עכשיו; אחרת היא לא עוצרת את המיקוד
+        Rec last = e.last();
+        boolean playable = has && !e.active() && last != null && m.contains("נשמר: " + last.title());
         msg.setVisibility(has ? View.VISIBLE : View.GONE);
-        msg.setText(has ? m : "");
+        msg.setText(has ? (playable ? m + "\nאישור כאן - השמעה" : m) : "");
         msg.setTextColor(e.messageError() ? ui.error : ui.onSurface);
+        msg.setFocusable(playable);
+        // המיקוד היה על כפתור שהושבת או על הודעה שנעלמה - חוזר לכפתור הראשי (ולא קופץ לראש המסך)
+        if ((f == mainBtn || f == stopBtn || f == markBtn || f == cancelBtn || f == msg)
+                && (!f.isEnabled() || !f.isFocusable() || f.getVisibility() != View.VISIBLE)) refocusMain = true;
+        if (refocusMain && mainBtn.isEnabled()) {
+            refocusMain = false;
+            if (getCurrentFocus() != mainBtn) mainBtn.requestFocus();
+        }
     }
 
     /** פורמט, מיקום וזמן שנשאר. */
