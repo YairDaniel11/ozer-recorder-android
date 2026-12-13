@@ -54,7 +54,13 @@ final class Updater {
         void onProgress(int pct);
     }
 
-    private static final Handler main = new Handler(Looper.getMainLooper());
+    /** נוצר בשימוש הראשון ולא בטעינת המחלקה, כדי שבדיקות JVM (UpdaterTest) יוכלו לטעון אותה. */
+    private static Handler main;
+
+    private static synchronized Handler main() {
+        if (main == null) main = new Handler(Looper.getMainLooper());
+        return main;
+    }
     private static volatile boolean busy;
 
     // ---------- גרסאות ----------
@@ -271,7 +277,7 @@ final class Updater {
                     if (!newer(i.tag, current(app))) return;
                     if (i.tag.equals(Prefs.postponedTag(app))
                             && System.currentTimeMillis() - Prefs.postponedAt(app) < POSTPONE) return;
-                    main.post(new Runnable() {
+                    main().post(new Runnable() {
                         @Override public void run() {
                             if (!a.isFinishing()) offer(a, ui, i);
                         }
@@ -303,7 +309,7 @@ final class Updater {
                 }
                 final Info i = found;
                 final String e = err;
-                main.post(new Runnable() {
+                main().post(new Runnable() {
                     @Override public void run() {
                         d.dialog.dismiss();
                         if (a.isFinishing()) return;
@@ -347,7 +353,7 @@ final class Updater {
                 try {
                     f = download(app, i, new Progress() {
                         @Override public void onProgress(final int pct) {
-                            main.post(new Runnable() {
+                            main().post(new Runnable() {
                                 @Override public void run() { d.text.setText(pct + "%"); }
                             });
                         }
@@ -358,7 +364,7 @@ final class Updater {
                 }
                 final File apk = f;
                 final String e = err;
-                main.post(new Runnable() {
+                main().post(new Runnable() {
                     @Override public void run() {
                         busy = false;
                         try { d.dialog.dismiss(); } catch (Throwable ignored) { }
