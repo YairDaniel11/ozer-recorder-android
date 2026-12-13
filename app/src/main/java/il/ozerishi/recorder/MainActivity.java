@@ -268,12 +268,8 @@ public class MainActivity extends Activity implements Engine.Listener {
             }
         }
         Engine.get().clearMessage();
-        try {
-            RecService.start(this, name);
-        } catch (Throwable t) {
-            Files.log("הפעלת השירות: " + t);
-            report("לא הצלחתי להתחיל להקליט: " + t.getMessage());
-        }
+        String err = RecService.start(this, name);
+        if (err != null) report(err);
     }
 
     private void addIfMissing(List<String> need, String p) {
