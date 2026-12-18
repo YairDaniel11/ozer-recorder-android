@@ -27,7 +27,7 @@ import java.util.List;
 
 /**
  * רשימת ההקלטות ונגן. ההקלטות שלנו (משך, תאריך עברי ולועזי, גודל), ומתחתן - של המקליט המקורי (קריאה בלבד, עם ייבוא).
- * אישור על שורה - השמעה. תפריט / לחיצה ארוכה - פעולות (שינוי שם, שיתוף, מחיקה...).
+ * אישור על שורה - השמעה. תפריט / לחיצה ארוכה - פעולות (מחיקה, שינוי שם, שיתוף, פרטים).
  * מקשים בהשמעה: 5 השמעה/השהיה, 4/6 עשר שניות אחורה/קדימה, 1/3 סימנייה קודמת/הבאה, # עצירה, מחיקה - מחיקת השורה.
  */
 public class ListActivity extends Activity implements Engine.Listener {
@@ -225,9 +225,9 @@ public class ListActivity extends Activity implements Engine.Listener {
         }, "list-load").start();
     }
 
-    /** טקסט השורה השנייה: משך · גודל · פורמט. */
+    /** המשך בתג שבצד השורה (גודל ופורמט - ב"פרטים"). */
     private static String details(Rec r) {
-        return (r.durationMs >= 0 ? Fmt.clock(r.durationMs) + " · " : "") + Fmt.size(r.size) + " · " + r.ext().toUpperCase(java.util.Locale.ROOT);
+        return r.durationMs >= 0 ? Fmt.clock(r.durationMs) : "--:--";
     }
 
     private final java.util.Map<String, TextView> detailViews = new java.util.HashMap<>();
@@ -304,11 +304,32 @@ public class ListActivity extends Activity implements Engine.Listener {
         v.setBackgroundDrawable(ui.ghost(16));
         v.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         v.setTag(r);
-        v.addView(ui.text(r.title(), 17, ui.onSurface, true));
-        TextView d = ui.text(details(r), 14, ui.onSurfaceVariant, false);
-        v.addView(d);
+        // שורה נקייה: שם ותאריך קצר מימין, משך בתג משמאל. גודל, פורמט ותאריך עברי - ב"פרטים".
+        LinearLayout line = ui.row();
+        if (android.os.Build.VERSION.SDK_INT >= 17) line.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout texts = ui.column();
+        TextView name = ui.text(r.title(), 17, ui.onSurface, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(name);
+        texts.addView(ui.text(Fmt.shortDate(r.date, System.currentTimeMillis()), 14, ui.onSurfaceVariant, false));
+        TextView d = ui.text(details(r), 15, ui.onPrimaryContainer, true);
+        d.setSingleLine(true);
+        d.setGravity(android.view.Gravity.CENTER);
+        d.setBackgroundDrawable(ui.shape(ui.primaryContainer, 12));
+        d.setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3));
         detailViews.put(r.id, d);
-        v.addView(ui.text(Fmt.date(r.date), 13, ui.onSurfaceVariant, false));
+        LinearLayout.LayoutParams tl = Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        LinearLayout.LayoutParams dl = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dl.setMargins(ui.dp(8), 0, ui.dp(8), 0);
+        if (android.os.Build.VERSION.SDK_INT >= 17) {
+            line.addView(texts, tl);
+            line.addView(d, dl);
+        } else {
+            line.addView(d, dl);
+            line.addView(texts, tl);
+        }
+        v.addView(line, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         v.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View x) { play(r); }
         });
@@ -500,15 +521,15 @@ public class ListActivity extends Activity implements Engine.Listener {
     void actions(final Rec r) {
         final List<String> items = new ArrayList<>();
         final List<Runnable> acts = new ArrayList<>();
-        // סדר: שינוי שם, מחיקה, שיתוף, פרטים (השמעה - באישור על השורה)
+        // סדר (מהמשתמש): מחיקה, שינוי שם, שיתוף, פרטים (השמעה - באישור על השורה)
         if (r.stock) {
             items.add("ייבוא להקלטות שלי");
             acts.add(new Runnable() { @Override public void run() { importStock(r); } });
         } else {
-            items.add("שינוי שם");
-            acts.add(new Runnable() { @Override public void run() { rename(r); } });
             items.add("מחיקה");
             acts.add(new Runnable() { @Override public void run() { delete(r); } });
+            items.add("שינוי שם");
+            acts.add(new Runnable() { @Override public void run() { rename(r); } });
         }
         items.add("שיתוף");
         acts.add(new Runnable() { @Override public void run() { share(r); } });

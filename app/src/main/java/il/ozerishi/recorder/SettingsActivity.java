@@ -161,9 +161,17 @@ public class SettingsActivity extends Activity {
             @Override public void run() { Updater.manualCheck(SettingsActivity.this, ui); }
         });
 
-        list.addView(ui.section("אודות"));
-        info("מקליט קול", "אפליקציה נלווית ל\"עוזר אישי\". עובדת לגמרי לבד, בלי רשת (חוץ מבדיקת עדכונים).\n"
-                + "github.com/YairDaniel11/ozer-recorder-android");
+        // אודות: שורה אחת שנפתחת ונסגרת באישור, במקום מקטע שלם
+        final String closed = "מקליט קול · אישור - פרטים";
+        final String open = "מקליט קול\nאפליקציה נלווית ל\"עוזר אישי\". עובדת לגמרי לבד, בלי רשת (חוץ מבדיקת עדכונים).\n"
+                + "github.com/YairDaniel11/ozer-recorder-android";
+        final TextView[] about = new TextView[1];
+        about[0] = row("אודות", closed, new Runnable() {
+            @Override public void run() {
+                boolean isOpen = about[0].getText().toString().equals(open);
+                about[0].setText(isOpen ? closed : open);
+            }
+        });
     }
 
     /** מקטעים שנוספים בשלבים הבאים (גיבוי, חיבור לעוזר, root). */
