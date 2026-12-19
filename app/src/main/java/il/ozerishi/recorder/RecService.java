@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
@@ -37,11 +38,26 @@ public class RecService extends Service implements Engine.Listener {
     private PhoneStateListener phone;
     private boolean callPaused;
 
-    /** מתחיל הקלטה דרך השירות (מהמסך או מה-Link). */
-    static void start(Context c, String name) {
+    /**
+     * מתחיל הקלטה דרך השירות (מהמסך או מה-Link). מחזיר null אם השירות הופעל, או הודעת שגיאה בעברית.
+     * בודקים את הרשאת המיקרופון לפני ההפעלה: באנדרואיד 14+ startForeground מסוג microphone בלי ההרשאה
+     * זורק חריגה, ושירות שהופעל ב-startForegroundService ונעצר בלי startForeground מקריס את האפליקציה.
+     */
+    static String start(Context c, String name) {
+        if (Build.VERSION.SDK_INT >= 23
+                && c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return "אין הרשאה למיקרופון. פתח את המקליט ואשר את ההרשאה.";
+        }
         Intent i = new Intent(c, RecService.class).setAction(ACTION_START).putExtra(EXTRA_NAME, name);
-        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
-        else c.startService(i);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+            else c.startService(i);
+            return null;
+        } catch (Throwable t) {
+            // אנדרואיד 12+: ForegroundServiceStartNotAllowedException כשהאפליקציה ברקע
+            Files.log("הפעלת השירות: " + t);
+            return "לא הצלחתי להתחיל להקליט ברקע. פתח את המקליט ונסה שוב.";
+        }
     }
 
     @Override public void onCreate() {
@@ -56,7 +72,7 @@ public class RecService extends Service implements Engine.Listener {
         if (ACTION_START.equals(a)) {
             if (!foreground()) {
                 e.setMessage("לא הצלחתי להפעיל את ההקלטה ברקע (הרשאת מיקרופון?).", true);
-                stopSelf();
+                stopAfterFailedStart();
                 return START_NOT_STICKY;
             }
             String err = e.start(this, intent.getStringExtra(EXTRA_NAME));
@@ -85,6 +101,29 @@ public class RecService extends Service implements Engine.Listener {
             Files.log("startForeground: " + t);
             return false;
         }
+    }
+
+    /**
+     * startForeground נכשל. שירות שהופעל ב-startForegroundService (אנדרואיד 8+) ונעצר לפני startForeground
+     * מקריס את כל האפליקציה ("did not then call Service.startForeground"). באנדרואיד 14+ מנסים קודם שירות
+     * קדמי קצר (shortService, לא דורש הרשאה ולא מקליט) כדי לסגור את החובה, ורק אז עוצרים.
+     * לא נבדק על מכשיר: אם גם זה נכשל, המצב לא גרוע מקודם.
+     */
+    @SuppressWarnings("deprecation")
+    private void stopAfterFailedStart() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                startForeground(ID, build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE);
+            } catch (Throwable t) {
+                Files.log("startForeground (קצר): " + t);
+            }
+        }
+        quit();
+    }
+
+    /** שירות קצר (shortService) שלא נעצר בזמן - המערכת מבקשת לעצור. בפועל עוצרים מיד, אבל ליתר ביטחון. */
+    @Override public void onTimeout(int startId) {
+        quit();
     }
 
     @SuppressWarnings("deprecation")

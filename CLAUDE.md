@@ -23,6 +23,7 @@
 - `Link` - ספק `il.ozerishi.recorder.link` (רק `call`), JSON דרך `LinkJson`. `OzerLink` - הכיוון ההפוך (תמלול בעוזר, ראו docs/link.md).
 - `Root` - su אופציונלי: `pm disable-user`/`pm enable` ל-`com.android.soundrecorder`, גיבוי ה-prefs שלו ליומן ב-`Ozer/originals`.
 - מועתקים מהעוזר (commit 9f4977b): `Ui`, `Updater`, `HebDate`, `Backup`, styles, keystore. לסמן בהערה כל שינוי.
+- `BackupFormat` (בדיקת כותרת, `recorder-backup.prev.json`) ו-`SharedBackup` (עותק ב-Documents/Ozer באנדרואיד 10+, שחזור מקובץ בבוחר הקבצים) - משותפים לכל האפליקציות הנלוות, מקור: ozer-common.
 
 ## מלכודות
 - **heredoc ב-Bash משבש לוכסנים הפוכים** (`\\` → `\`). קוד עם `\` - לכתוב ב-Write/Edit או בסקריפט python שנשמר בקובץ.
@@ -30,3 +31,5 @@
 - בבדיקות JVM מחלקות android הן סטאבים (`returnDefaultValues`), וגם org.json. JSON - רק `Backup.Json`/`Backup.quote`. מחלקות שנבדקות לא יטענו Handler וכדומה בזמן טעינה (לכן `SEGMENT` ב-`Fmt` ולא ב-`Store`).
 - `BackupTest.everyPrefsKeyIsClassified` קורא את `Prefs.java`: כל מפתח חדש חייב להיכנס ל-`Backup.KEYS` או `EXCLUDED`.
 - `Link.call` רץ ב-binder thread: עד שנייה, בלי UI, עם try/catch כללי.
+
+- קוד משותף (תאריך עברי, זמני היום, חגים, גיבוי, PrivateCopy): מקור האמת הוא המאגר ozer-common. לא לשנות עותק כאן לבד: לתקן שם ולהריץ `java tools/DriftCheck.java <ozer-common> <המאגר הזה> --sync`. ה-CI בודק שאין סטייה.

@@ -27,7 +27,7 @@ import java.util.List;
 
 /**
  * רשימת ההקלטות ונגן. ההקלטות שלנו (משך, תאריך עברי ולועזי, גודל), ומתחתן - של המקליט המקורי (קריאה בלבד, עם ייבוא).
- * אישור על שורה - השמעה. תפריט / לחיצה ארוכה - פעולות (שינוי שם, שיתוף, מחיקה...).
+ * אישור על שורה - השמעה. תפריט / לחיצה ארוכה - פעולות (מחיקה, שינוי שם, שיתוף, פרטים).
  * מקשים בהשמעה: 5 השמעה/השהיה, 4/6 עשר שניות אחורה/קדימה, 1/3 סימנייה קודמת/הבאה, # עצירה, מחיקה - מחיקת השורה.
  */
 public class ListActivity extends Activity implements Engine.Listener {
@@ -225,14 +225,19 @@ public class ListActivity extends Activity implements Engine.Listener {
         }, "list-load").start();
     }
 
-    /** טקסט השורה השנייה: משך · גודל · פורמט. */
+    /** המשך בתג שבצד השורה (גודל ופורמט - ב"פרטים"). */
     private static String details(Rec r) {
-        return (r.durationMs >= 0 ? Fmt.clock(r.durationMs) + " · " : "") + Fmt.size(r.size) + " · " + r.ext().toUpperCase(java.util.Locale.ROOT);
+        return r.durationMs >= 0 ? Fmt.clock(r.durationMs) : "--:--";
     }
 
     private final java.util.Map<String, TextView> detailViews = new java.util.HashMap<>();
 
     private void show(List<Rec> own, List<Rec> stock) {
+        // לפני הבנייה מחדש: על איזו שורה עמד המיקוד, כדי לחזור אליה (או לשכנה שלה אחרי מחיקה)
+        View f = getCurrentFocus();
+        boolean inList = f == null || f == list || inside(f, list);
+        String focusId = f != null && f.getTag() instanceof Rec ? ((Rec) f.getTag()).id : null;
+        int focusIdx = f != null && f.getParent() == list ? list.indexOfChild(f) : -1;
         list.removeAllViews();
         detailViews.clear();
         header.setText(own.isEmpty() ? "ההקלטות" : "ההקלטות (" + own.size() + ")");
@@ -254,16 +259,41 @@ public class ListActivity extends Activity implements Engine.Listener {
             }
         }
         if (playOnLoad != null) {
+            String id = playOnLoad;
+            playOnLoad = null;
             for (Rec r : own) {
-                if (r.id.equals(playOnLoad)) {
+                if (r.id.equals(id)) {
                     play(r);
-                    break;
+                    return;
                 }
             }
-            playOnLoad = null;
-        } else if (first != null && (getCurrentFocus() == null || getCurrentFocus() == list)) {
-            first.requestFocus();
         }
+        if (first == null || !inList) return;
+        View target = focusId != null ? rowOf(focusId) : null;
+        if (target == null && focusIdx >= 0) target = rowNear(focusIdx);
+        (target != null ? target : first).requestFocus();
+    }
+
+    private static boolean inside(View v, View parent) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == parent) return true;
+        return false;
+    }
+
+    /** השורה של ההקלטה (לפי המזהה), או null. */
+    private View rowOf(String id) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View v = list.getChildAt(i);
+            if (v.getTag() instanceof Rec && ((Rec) v.getTag()).id.equals(id)) return v;
+        }
+        return null;
+    }
+
+    /** השורה במקום idx, ואם אין שם שורה (נמחקה האחרונה, כותרת מקטע) - הקרובה לפניה ואחריה. */
+    private View rowNear(int idx) {
+        int n = list.getChildCount();
+        for (int i = Math.min(idx, n - 1); i >= 0; i--) if (list.getChildAt(i).getTag() instanceof Rec) return list.getChildAt(i);
+        for (int i = Math.max(0, idx); i < n; i++) if (list.getChildAt(i).getTag() instanceof Rec) return list.getChildAt(i);
+        return null;
     }
 
     private View row(final Rec r) {
@@ -274,11 +304,32 @@ public class ListActivity extends Activity implements Engine.Listener {
         v.setBackgroundDrawable(ui.ghost(16));
         v.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         v.setTag(r);
-        v.addView(ui.text(r.title(), 17, ui.onSurface, true));
-        TextView d = ui.text(details(r), 14, ui.onSurfaceVariant, false);
-        v.addView(d);
+        // שורה נקייה: שם ותאריך קצר מימין, משך בתג משמאל. גודל, פורמט ותאריך עברי - ב"פרטים".
+        LinearLayout line = ui.row();
+        if (android.os.Build.VERSION.SDK_INT >= 17) line.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout texts = ui.column();
+        TextView name = ui.text(r.title(), 17, ui.onSurface, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(name);
+        texts.addView(ui.text(Fmt.shortDate(r.date, System.currentTimeMillis()), 14, ui.onSurfaceVariant, false));
+        TextView d = ui.text(details(r), 15, ui.onPrimaryContainer, true);
+        d.setSingleLine(true);
+        d.setGravity(android.view.Gravity.CENTER);
+        d.setBackgroundDrawable(ui.shape(ui.primaryContainer, 12));
+        d.setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3));
         detailViews.put(r.id, d);
-        v.addView(ui.text(Fmt.date(r.date), 13, ui.onSurfaceVariant, false));
+        LinearLayout.LayoutParams tl = Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        LinearLayout.LayoutParams dl = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dl.setMargins(ui.dp(8), 0, ui.dp(8), 0);
+        if (android.os.Build.VERSION.SDK_INT >= 17) {
+            line.addView(texts, tl);
+            line.addView(d, dl);
+        } else {
+            line.addView(d, dl);
+            line.addView(texts, tl);
+        }
+        v.addView(line, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         v.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View x) { play(r); }
         });
@@ -448,6 +499,9 @@ public class ListActivity extends Activity implements Engine.Listener {
     }
 
     void stopPlay() {
+        // סגירת הנגן כשהמיקוד בתוכו: המיקוד חוזר לשורה שהושמעה (ולא קופץ למקום אקראי)
+        View f = getCurrentFocus();
+        View back = f != null && playerCard != null && playing != null && inside(f, playerCard) ? rowOf(playing.id) : null;
         main.removeCallbacks(ticker);
         if (player != null) {
             try {
@@ -459,6 +513,7 @@ public class ListActivity extends Activity implements Engine.Listener {
         }
         playing = null;
         if (playerCard != null) playerCard.setVisibility(View.GONE);
+        if (back != null) back.requestFocus();
     }
 
     // ---------- פעולות ----------
@@ -466,15 +521,15 @@ public class ListActivity extends Activity implements Engine.Listener {
     void actions(final Rec r) {
         final List<String> items = new ArrayList<>();
         final List<Runnable> acts = new ArrayList<>();
-        // סדר: שינוי שם, מחיקה, שיתוף, פרטים (השמעה - באישור על השורה)
+        // סדר (מהמשתמש): מחיקה, שינוי שם, שיתוף, פרטים (השמעה - באישור על השורה)
         if (r.stock) {
             items.add("ייבוא להקלטות שלי");
             acts.add(new Runnable() { @Override public void run() { importStock(r); } });
         } else {
-            items.add("שינוי שם");
-            acts.add(new Runnable() { @Override public void run() { rename(r); } });
             items.add("מחיקה");
             acts.add(new Runnable() { @Override public void run() { delete(r); } });
+            items.add("שינוי שם");
+            acts.add(new Runnable() { @Override public void run() { rename(r); } });
         }
         items.add("שיתוף");
         acts.add(new Runnable() { @Override public void run() { share(r); } });
@@ -545,6 +600,7 @@ public class ListActivity extends Activity implements Engine.Listener {
                 if (playing != null && playing.id.equals(r.id)) stopPlay();
                 String err = Store.rename(ListActivity.this, r, text);
                 if (err != null) ui.message("שינוי שם", err);
+                else if (!Fmt.cleanName(text).equals(r.title())) Toast.makeText(ListActivity.this, "השם שונה", Toast.LENGTH_SHORT).show();
                 load();
             }
         });
@@ -659,6 +715,8 @@ public class ListActivity extends Activity implements Engine.Listener {
                 Rec r = focused();
                 if (r == null) r = playing;
                 if (r != null) actions(r);
+                else Toast.makeText(this, list.getChildCount() > 0 && rowNear(0) != null
+                        ? "עמוד על הקלטה ברשימה ואז לחץ תפריט" : "אין הקלטות", Toast.LENGTH_SHORT).show();
                 return true;
             }
             case KeyEvent.KEYCODE_DEL:

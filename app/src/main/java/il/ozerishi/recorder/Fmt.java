@@ -116,6 +116,27 @@ final class Fmt {
                 + new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.ROOT).format(new Date(ms));
     }
 
+    /** תאריך קצר לרשימה: "היום 10:15", "אתמול 18:35", "יום ה' 10.12 18:35", ובשנה אחרת "10.12.2025 18:35". */
+    static String shortDate(long ms, long now) {
+        Calendar c = Calendar.getInstance(), n = Calendar.getInstance();
+        c.setTimeInMillis(ms);
+        n.setTimeInMillis(now);
+        String time = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(ms));
+        if (sameDay(c, n)) return "היום " + time;
+        Calendar y = (Calendar) n.clone();
+        y.add(Calendar.DAY_OF_MONTH, -1);
+        if (sameDay(c, y)) return "אתמול " + time;
+        if (c.get(Calendar.YEAR) != n.get(Calendar.YEAR))
+            return new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.ROOT).format(new Date(ms));
+        int dow = c.get(Calendar.DAY_OF_WEEK) - 1;
+        String day = dow == 6 ? "שבת" : "יום " + DAYS[dow];
+        return day + " " + new SimpleDateFormat("dd.MM", Locale.ROOT).format(new Date(ms)) + " " + time;
+    }
+
+    private static boolean sameDay(Calendar a, Calendar b) {
+        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR);
+    }
+
     /** זמן שנשאר בערך לפי מקום פנוי וקצב בבתים לשנייה: "כ-12 שעות", "כ-40 דקות". */
     static String remaining(long freeBytes, long bytesPerSec) {
         if (bytesPerSec <= 0) return "";

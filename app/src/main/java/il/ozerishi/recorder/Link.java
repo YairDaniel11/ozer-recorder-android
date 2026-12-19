@@ -122,7 +122,12 @@ public class Link extends ContentProvider {
             return;
         }
         e.clearMessage();
-        RecService.start(c, name);
+        String err = RecService.start(c, name);
+        if (err != null) {
+            out.putString("error", err);
+            putState(out);
+            return;
+        }
         e.waitWhile(Engine.IDLE, 900);
         if (e.active()) {
             out.putBoolean("ok", true);

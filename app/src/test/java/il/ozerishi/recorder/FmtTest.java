@@ -93,4 +93,21 @@ public class FmtTest {
         // 12.12.2026 = שבת
         assertTrue(Fmt.date(at(2026, 12, 12, 9, 0, 0)).startsWith("שבת, "));
     }
+
+    private static long at(int y, int mo, int d, int h, int mi) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.clear();
+        c.set(y, mo - 1, d, h, mi);
+        return c.getTimeInMillis();
+    }
+
+    @Test public void shortDate() {
+        long now = at(2026, 12, 18, 11, 0);
+        assertEquals("היום 06:37", Fmt.shortDate(at(2026, 12, 18, 6, 37), now));
+        assertEquals("אתמול 18:35", Fmt.shortDate(at(2026, 12, 17, 18, 35), now));
+        assertEquals("יום ה' 10.12 18:35", Fmt.shortDate(at(2026, 12, 10, 18, 35), now));
+        assertEquals("שבת 12.12 09:00", Fmt.shortDate(at(2026, 12, 12, 9, 0), now));
+        assertEquals("31.12.2025 23:59", Fmt.shortDate(at(2025, 12, 31, 23, 59), now));
+        assertEquals("אתמול 08:00", Fmt.shortDate(at(2025, 12, 31, 8, 0), at(2026, 1, 1, 9, 0)));
+    }
 }
