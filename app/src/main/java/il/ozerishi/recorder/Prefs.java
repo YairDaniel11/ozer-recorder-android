@@ -65,6 +65,19 @@ final class Prefs {
     static boolean showStock(Context c) { return sp(c).getBoolean("show_stock", true); }
     static void setShowStock(Context c, boolean v) { sp(c).edit().putBoolean("show_stock", v).apply(); }
 
+    // ----- הקלטת שיחות (CallRec) -----
+    /** הקלטת שיחות אוטומטית (ניסיוני, עד אנדרואיד 8.1). */
+    static boolean callRec(Context c) { return sp(c).getBoolean("call_rec", false); }
+    static void setCallRec(Context c, boolean v) { sp(c).edit().putBoolean("call_rec", v).apply(); }
+
+    /** מקור השמע שהצליח בפעם האחרונה (-1 = עוד לא ידוע). */
+    static int callSource(Context c) { return sp(c).getInt("call_source", -1); }
+    static void setCallSource(Context c, int v) { sp(c).edit().putInt("call_source", v).apply(); }
+
+    /** תיקיית הקלטות השיחה של החייגן ("" = חיפוש בתיקיות המוכרות). */
+    static String dialerDir(Context c) { return sp(c).getString("dialer_dir", ""); }
+    static void setDialerDir(Context c, String v) { sp(c).edit().putString("dialer_dir", v).apply(); }
+
     // ----- עדכונים (Updater) -----
     static boolean autoUpdate(Context c) { return sp(c).getBoolean("auto_update", true); }
     static void setAutoUpdate(Context c, boolean v) { sp(c).edit().putBoolean("auto_update", v).apply(); }

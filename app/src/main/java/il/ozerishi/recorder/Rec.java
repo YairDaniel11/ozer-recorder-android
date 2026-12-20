@@ -21,6 +21,8 @@ final class Rec {
     long durationMs = -1;
     /** מהמקליט המקורי (/sdcard/recordings) - קריאה, השמעה, שיתוף וייבוא בלבד. */
     boolean stock;
+    /** הקלטת שיחה של החייגן של הטלפון (גם stock = true: קריאה בלבד). */
+    boolean dialer;
 
     String title() {
         return Fmt.title(name);

@@ -79,6 +79,18 @@
             android:name=".RecService"
             android:exported="false"
             android:foregroundServiceType="microphone|shortService" />
+        <!-- הקלטת שיחות (ניסיוני, עד אנדרואיד 8.1): התחלה וסוף שיחה, ושירות ההקלטה (CallRec) -->
+        <receiver
+            android:name=".CallRec$Receiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".CallRec$CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- Link לעוזר: רק ContentResolver.call, מוגן בהרשאת signature (docs/link.md) -->
         <provider
             android:name=".Link"

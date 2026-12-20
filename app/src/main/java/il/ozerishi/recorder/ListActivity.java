@@ -214,11 +214,14 @@ public class ListActivity extends Activity implements Engine.Listener {
                 final List<Rec> own = Store.own(app);
                 canTranscribe = OzerLink.canTranscribe(app);
                 final List<Rec> stock = Prefs.showStock(app) ? Store.stock(app) : new ArrayList<Rec>();
+                final List<Rec> calls = CallRec.all(app);
                 main.post(new Runnable() {
                     @Override public void run() {
                         if (gen != loadGen || isFinishing()) return;
-                        show(own, stock);
-                        fillDurations(gen, own, stock);
+                        show(own, calls, stock);
+                        List<Rec> rest = new ArrayList<>(calls);
+                        rest.addAll(stock);
+                        fillDurations(gen, own, rest);
                     }
                 });
             }
@@ -232,7 +235,7 @@ public class ListActivity extends Activity implements Engine.Listener {
 
     private final java.util.Map<String, TextView> detailViews = new java.util.HashMap<>();
 
-    private void show(List<Rec> own, List<Rec> stock) {
+    private void show(List<Rec> own, List<Rec> calls, List<Rec> stock) {
         // לפני הבנייה מחדש: על איזו שורה עמד המיקוד, כדי לחזור אליה (או לשכנה שלה אחרי מחיקה)
         View f = getCurrentFocus();
         boolean inList = f == null || f == list || inside(f, list);
@@ -250,6 +253,14 @@ public class ListActivity extends Activity implements Engine.Listener {
         for (Rec r : own) {
             View v = row(r);
             if (first == null) first = v;
+        }
+        // הקלטות שיחה - בנפרד מהקלטות המכשיר (שלנו מ-calls, ושל החייגן לקריאה בלבד)
+        if (!calls.isEmpty()) {
+            list.addView(ui.section("הקלטות שיחה (" + calls.size() + ")"));
+            for (Rec r : calls) {
+                View v = row(r);
+                if (first == null) first = v;
+            }
         }
         if (!stock.isEmpty()) {
             list.addView(ui.section("מהמקליט המקורי (" + stock.size() + ") - קריאה בלבד"));

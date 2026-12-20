@@ -226,7 +226,7 @@ final class Store {
 
     // ---------- רשימות ----------
 
-    private static Rec fromFile(File f, boolean stock) {
+    static Rec fromFile(File f, boolean stock) {
         Rec r = new Rec();
         r.file = f;
         r.name = f.getName();
@@ -237,7 +237,7 @@ final class Store {
         return r;
     }
 
-    private static final Comparator<Rec> NEWEST = new Comparator<Rec>() {
+    static final Comparator<Rec> NEWEST = new Comparator<Rec>() {
         @Override public int compare(Rec a, Rec b) { return Long.compare(b.date, a.date); }
     };
 
@@ -278,7 +278,7 @@ final class Store {
         return out;
     }
 
-    private static List<File> roots(Context c) {
+    static List<File> roots(Context c) {
         List<File> out = new ArrayList<>();
         File root = Environment.getExternalStorageDirectory();
         out.add(root);
@@ -307,6 +307,8 @@ final class Store {
     static Rec find(Context c, String id) {
         if (id == null) return null;
         for (Rec r : id.startsWith("stock/") ? stock(c) : own(c)) if (r.id.equals(id)) return r;
+        // הקלטות שיחה (שלנו בתת-התיקייה calls, ושל החייגן)
+        for (Rec r : CallRec.all(c)) if (r.id.equals(id)) return r;
         return null;
     }
 

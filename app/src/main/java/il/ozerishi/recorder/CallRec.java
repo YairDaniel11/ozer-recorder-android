@@ -1,0 +1,259 @@
+package il.ozerishi.recorder;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.media.MediaRecorder;
+import android.os.Build;
+import android.os.IBinder;
+import android.telephony.TelephonyManager;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * הקלטת שיחות (ניסיוני) והקלטות של החייגן.
+ * <p>
+ * הקלטה: כשההגדרה פועלת, Receiver (PHONE_STATE) מפעיל את Service בתחילת שיחה ועוצר בסופה. מנסים מקורות
+ * שמע לפי הסדר: VOICE_CALL (שני הצדדים - רוב המכשירים חוסמים לאפליקציה רגילה), VOICE_COMMUNICATION, ו-MIC
+ * (בדרך כלל רק הצד שלך, או שני הצדדים ברמקול). המקור שהצליח נשמר ומנסים אותו ראשון בפעם הבאה.
+ * מאנדרואיד 9 אפליקציה רגילה לא מקבלת את המיקרופון בזמן שיחה - שם ההגדרה לא זמינה (supported()).
+ * ההקלטות נשמרות בתת-תיקייה calls של תיקיית ההקלטות, כך שהן לא מתערבבות בהקלטות הרגילות.
+ * <p>
+ * החייגן: תיקיות מוכרות שבהן חייגנים שומרים הקלטות שיחה (או התיקייה שנבחרה בהגדרות) - קריאה בלבד.
+ */
+final class CallRec {
+    private CallRec() {}
+
+    static final String PREFIX = "שיחה";
+    static final String SUBDIR = "calls";
+
+    /** אנדרואיד 8.1 ומטה: לאפליקציה רגילה יש סיכוי לקבל שמע בזמן שיחה. */
+    static boolean supported() {
+        return Build.VERSION.SDK_INT < 28 && !Store.scoped();
+    }
+
+    static File dir(Context c) {
+        File d = new File(Store.dir(c), SUBDIR);
+        d.mkdirs();
+        return d;
+    }
+
+    // ---------- הקלטות שלנו ----------
+
+    /** הקלטות השיחה שלנו, מהחדשה לישנה. */
+    static List<Rec> own(Context c) {
+        List<Rec> out = new ArrayList<>();
+        if (Store.scoped()) return out;
+        File[] all = new File(Store.dir(c), SUBDIR).listFiles();
+        if (all != null) {
+            for (File f : all) {
+                if (!f.isFile() || !Fmt.isAudio(f.getName()) || f.length() == 0) continue;
+                Rec r = Store.fromFile(f, false);
+                r.durationMs = Meta.duration(c, r.id);
+                out.add(r);
+            }
+        }
+        return out;
+    }
+
+    // ---------- הקלטות של החייגן ----------
+
+    /** תיקיות נפוצות של הקלטות שיחה בחייגנים (יחסית לשורש האחסון). */
+    static final String[] DIALER_DIRS = {
+            "CallRecord", "CallRecords", "CallRecording", "CallRecordings", "Call", "Calls",
+            "PhoneRecord", "PhoneRecords", "Recordings/Call", "Recordings/Calls", "Recordings/Call recordings",
+            "Record/Call", "Record/PhoneRecord", "Sounds/CallRecord", "Sounds/CallRecordings",
+            "MIUI/sound_recorder/call_rec", "Music/Recordings/Call Recordings", "VoiceRecorder/Call", "Recorder/call",
+    };
+
+    /** תיקיות של החייגן שקיימות במכשיר: הנבחרת בהגדרות, או כל המוכרות שנמצאו. */
+    static List<File> dialerDirs(Context c) {
+        List<File> out = new ArrayList<>();
+        String chosen = Prefs.dialerDir(c);
+        if (chosen.length() > 0) {
+            File f = new File(chosen);
+            if (f.isDirectory()) out.add(f);
+            return out;
+        }
+        for (File root : Store.roots(c)) {
+            for (String d : DIALER_DIRS) {
+                File f = new File(root, d);
+                if (f.isDirectory() && !out.contains(f)) out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /** הקלטות החייגן (קריאה בלבד). כולל רמה אחת של תת-תיקיות (יש חייגנים ששומרים לפי תאריך או איש קשר). */
+    static List<Rec> dialer(Context c) {
+        List<Rec> out = new ArrayList<>();
+        File ours = Store.scoped() ? null : new File(Store.dir(c), SUBDIR);
+        for (File d : dialerDirs(c)) {
+            if (d.equals(ours)) continue;
+            add(c, d, out, 1);
+        }
+        return out;
+    }
+
+    private static void add(Context c, File d, List<Rec> out, int depth) {
+        File[] all = d.listFiles();
+        if (all == null) return;
+        for (File f : all) {
+            if (f.isDirectory()) {
+                if (depth > 0) add(c, f, out, depth - 1);
+            } else if (Fmt.isAudio(f.getName()) && f.length() > 0) {
+                Rec r = Store.fromFile(f, true);
+                r.id = "dialer/" + f.getAbsolutePath();
+                r.dialer = true;
+                r.durationMs = Meta.duration(c, r.id);
+                out.add(r);
+            }
+        }
+    }
+
+    /** כל הקלטות השיחה (שלנו ושל החייגן), מהחדשה לישנה. */
+    static List<Rec> all(Context c) {
+        List<Rec> out = own(c);
+        out.addAll(dialer(c));
+        Collections.sort(out, Store.NEWEST);
+        return out;
+    }
+
+    // ---------- זיהוי שיחה ----------
+
+    public static final class Receiver extends BroadcastReceiver {
+        @Override public void onReceive(Context c, Intent i) {
+            if (!TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(i.getAction())) return;
+            if (!Prefs.callRec(c) || !supported()) return;
+            String st = i.getStringExtra(TelephonyManager.EXTRA_STATE);
+            Files.initLog(c);
+            try {
+                if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(st)) {
+                    // המיקרופון תפוס בהקלטה רגילה - לא מתחילים הקלטת שיחה
+                    if (Engine.get().state() != Engine.IDLE) return;
+                    Intent s = new Intent(c, CallService.class).setAction(CallService.START);
+                    if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s);
+                    else c.startService(s);
+                } else if (TelephonyManager.EXTRA_STATE_IDLE.equals(st)) {
+                    c.startService(new Intent(c, CallService.class).setAction(CallService.STOP));
+                }
+            } catch (Throwable t) {
+                Files.log("הקלטת שיחה: " + t);
+            }
+        }
+    }
+
+    // ---------- ההקלטה ----------
+
+    public static final class CallService extends Service {
+        static final String START = "il.ozerishi.recorder.CALL_START", STOP = "il.ozerishi.recorder.CALL_STOP";
+        private static final String CHANNEL = "calls";
+        /** VOICE_CALL, VOICE_COMMUNICATION, MIC */
+        private static final int[] SOURCES = {4, 7, 1};
+
+        private MediaRecorder mr;
+        private File file;
+        private long started;
+
+        @Override public IBinder onBind(Intent i) {
+            return null;
+        }
+
+        @Override public int onStartCommand(Intent i, int flags, int id) {
+            String a = i != null ? i.getAction() : null;
+            if (START.equals(a)) {
+                startForeground(7, note("מקליט את השיחה"));
+                if (mr == null && !begin()) {
+                    stopForeground(true);
+                    stopSelf();
+                }
+            } else {
+                end();
+                stopForeground(true);
+                stopSelf();
+            }
+            return START_NOT_STICKY;
+        }
+
+        private boolean begin() {
+            file = new File(dir(this), Fmt.baseName(PREFIX, System.currentTimeMillis()) + ".m4a");
+            int first = Prefs.callSource(this);
+            List<Integer> order = new ArrayList<>();
+            if (first >= 0) order.add(first);
+            for (int s : SOURCES) if (!order.contains(s)) order.add(s);
+            for (int src : order) {
+                MediaRecorder r = new MediaRecorder();
+                try {
+                    r.setAudioSource(src);
+                    r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                    r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                    r.setAudioChannels(1);
+                    r.setAudioSamplingRate(16000);
+                    r.setAudioEncodingBitRate(32000);
+                    r.setOutputFile(file.getAbsolutePath());
+                    r.prepare();
+                    r.start();
+                    mr = r;
+                    started = System.currentTimeMillis();
+                    Prefs.setCallSource(this, src);
+                    Files.log("הקלטת שיחה: מקור " + src);
+                    return true;
+                } catch (Throwable t) {
+                    Files.log("הקלטת שיחה: מקור " + src + " נכשל: " + t);
+                    try { r.release(); } catch (Throwable ignored) { }
+                    file.delete();
+                }
+            }
+            Files.log("הקלטת שיחה: אף מקור שמע לא זמין");
+            return false;
+        }
+
+        private void end() {
+            if (mr == null) return;
+            long dur = System.currentTimeMillis() - started;
+            try {
+                mr.stop();
+            } catch (Throwable t) {
+                Files.log("הקלטת שיחה: עצירה: " + t);
+            }
+            try { mr.release(); } catch (Throwable ignored) { }
+            mr = null;
+            if (file != null && file.length() < 1024) {
+                file.delete();
+            } else if (file != null) {
+                Meta.put(this, file.getName(), dur, null);
+                Store.scan(this, file);
+            }
+            file = null;
+        }
+
+        @Override public void onDestroy() {
+            end();
+            super.onDestroy();
+        }
+
+        @SuppressWarnings("deprecation")
+        private Notification note(String text) {
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                NotificationChannel ch = new NotificationChannel(CHANNEL, "הקלטת שיחות", NotificationManager.IMPORTANCE_LOW);
+                ch.setSound(null, null);
+                nm.createNotificationChannel(ch);
+                b = new Notification.Builder(this, CHANNEL);
+            } else {
+                b = new Notification.Builder(this);
+                b.setPriority(Notification.PRIORITY_LOW);
+            }
+            return b.setSmallIcon(R.drawable.ic_notify).setContentTitle("מקליט קול").setContentText(text)
+                    .setOngoing(true).setShowWhen(false).build();
+        }
+    }
+}

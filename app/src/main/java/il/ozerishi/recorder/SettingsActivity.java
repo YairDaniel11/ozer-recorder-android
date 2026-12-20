@@ -12,6 +12,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** הגדרות: הקלטה, מראה, עדכונים ואודות. שורה = כותרת + ערך נוכחי; אישור פותח בחירה. */
 public class SettingsActivity extends Activity {
     /** בחירת קובץ גיבוי בבוחר הקבצים של המערכת. */
@@ -119,6 +122,8 @@ public class SettingsActivity extends Activity {
             });
         }
 
+        callSection();
+
         extraSections();
 
         list.addView(ui.section("מראה"));
@@ -170,6 +175,84 @@ public class SettingsActivity extends Activity {
             @Override public void run() {
                 boolean isOpen = about[0].getText().toString().equals(open);
                 about[0].setText(isOpen ? closed : open);
+            }
+        });
+    }
+
+    /** הקלטת שיחות (ניסיוני) ותיקיית ההקלטות של החייגן (CallRec). */
+    void callSection() {
+        list.addView(ui.section("הקלטות שיחה"));
+        if (CallRec.supported()) {
+            toggle("הקלטת שיחות אוטומטית (ניסיוני)", "בכל שיחה, לרשימה \"הקלטות שיחה\". בחלק מהמכשירים יוקלט רק הצד שלך",
+                    Prefs.callRec(this), new Toggle() {
+                @Override public void set(boolean v) {
+                    Prefs.setCallRec(SettingsActivity.this, v);
+                    if (v && Build.VERSION.SDK_INT >= 23) {
+                        List<String> need = new ArrayList<>();
+                        for (String p : new String[]{android.Manifest.permission.READ_PHONE_STATE, android.Manifest.permission.RECORD_AUDIO}) {
+                            if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(p);
+                        }
+                        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 3);
+                    }
+                    if (v) ui.message("הקלטת שיחות", "השיחה הבאה תוקלט אוטומטית, וההקלטה תופיע ברשימת ההקלטות תחת \"הקלטות שיחה\".\n\n"
+                            + "זה ניסיוני: יש מכשירים שמקליטים את שני הצדדים, יש שמקליטים רק את הצד שלך (אפשר להפעיל רמקול), "
+                            + "ויש שלא מאפשרים בכלל. כדאי לבדוק בשיחה קצרה.\n\nבחלק מהמקומות חובה ליידע את הצד השני שהשיחה מוקלטת.");
+                }
+            });
+        } else {
+            row("הקלטת שיחות אוטומטית", "לא זמין באנדרואיד 9 ומעלה", new Runnable() {
+                @Override public void run() {
+                    ui.message("הקלטת שיחות", "מאנדרואיד 9 המערכת לא נותנת לאפליקציה רגילה להקליט שיחות. "
+                            + "אם החייגן של הטלפון מקליט שיחות בעצמו, ההקלטות שלו יופיעו כאן ברשימה \"הקלטות שיחה\".");
+                }
+            });
+        }
+        String chosen = Prefs.dialerDir(this);
+        List<java.io.File> found = CallRec.dialerDirs(this);
+        String value = chosen.length() > 0 ? chosen
+                : found.isEmpty() ? "חיפוש בתיקיות המוכרות - לא נמצאה תיקייה" : "חיפוש בתיקיות המוכרות - נמצא: " + found.get(0).getAbsolutePath()
+                        + (found.size() > 1 ? " ועוד " + (found.size() - 1) : "");
+        row("הקלטות של החייגן", value, new Runnable() {
+            @Override public void run() { chooseDialerDir(); }
+        });
+    }
+
+    private void chooseDialerDir() {
+        final List<String> paths = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        labels.add("חיפוש בתיקיות המוכרות");
+        paths.add("");
+        for (java.io.File root : Store.roots(this)) {
+            for (String d : CallRec.DIALER_DIRS) {
+                java.io.File f = new java.io.File(root, d);
+                if (f.isDirectory() && !paths.contains(f.getAbsolutePath())) {
+                    labels.add(f.getAbsolutePath());
+                    paths.add(f.getAbsolutePath());
+                }
+            }
+        }
+        labels.add("הקלדת נתיב...");
+        String cur = Prefs.dialerDir(this);
+        int sel = Math.max(0, paths.indexOf(cur));
+        ui.choose("תיקיית הקלטות השיחה של החייגן", labels.toArray(new String[0]), sel, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                if (i < paths.size()) {
+                    Prefs.setDialerDir(SettingsActivity.this, paths.get(i));
+                    rebuild();
+                    return;
+                }
+                String start = Prefs.dialerDir(SettingsActivity.this);
+                ui.input("נתיב התיקייה (למשל /sdcard/CallRecord)", start.length() > 0 ? start : "/sdcard/", new Ui.OnText() {
+                    @Override public void onText(String t) {
+                        String p = t.trim();
+                        if (p.length() > 0 && !new java.io.File(p).isDirectory()) {
+                            ui.message("הקלטות של החייגן", "התיקייה " + p + " לא נמצאה.");
+                            return;
+                        }
+                        Prefs.setDialerDir(SettingsActivity.this, p);
+                        rebuild();
+                    }
+                });
             }
         });
     }

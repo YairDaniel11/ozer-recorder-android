@@ -70,7 +70,7 @@ final class Backup {
             i("size", Prefs.SIZES.length),
             // הקלטה
             i("format", Prefs.FORMAT_NAMES.length), i("quality", Prefs.QUALITY_NAMES.length),
-            i("on_call", Prefs.CALL_NAMES.length), b("keep_screen"), b("show_stock"),
+            i("on_call", Prefs.CALL_NAMES.length), b("keep_screen"), b("show_stock"), b("call_rec"),
             // עדכונים
             b("auto_update"),
     };
@@ -78,11 +78,12 @@ final class Backup {
     /**
      * מפתחות ב-Prefs שאינם הגדרות ולא עוברים בגיבוי (מצב של המכשיר הזה / של רגע מסוים):
      * save_root - נתיב של אחסון ספציפי למכשיר (כרטיס זיכרון);
+     * call_source, dialer_dir - מקור השמע שעבד בשיחה במכשיר הזה, ותיקיית החייגן שלו;
      * asked_perm - שאלה חד-פעמית על הרשאות;
      * update_check, update_later_tag, update_later_at - מתי נבדק עדכון ואיזו גרסה נדחתה.
      */
     static final String[] EXCLUDED = {
-            "save_root", "asked_perm", "update_check", "update_later_tag", "update_later_at",
+            "save_root", "call_source", "dialer_dir", "asked_perm", "update_check", "update_later_tag", "update_later_at",
     };
 
     static boolean excluded(String key) {
