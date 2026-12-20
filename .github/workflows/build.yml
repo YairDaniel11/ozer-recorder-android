@@ -88,6 +88,22 @@ jobs:
           name: ozer-recorder
           path: app/build/outputs/apk/debug/*.apk
 
+      # בקשת מיזוג (בנייה מענף): ה-APK נשמר גם בטיוטת Release פרטית (רואים רק בעלי המאגר), כי הורדת
+      # Artifacts חסומה בחלק מהרשתות. טיוטה לא מופיעה ב-releases/latest, אז העדכון באפליקציה לא רואה אותה.
+      - name: Private draft release (pull request)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          TAG="draft-${BRANCH//\//-}-${{ github.run_number }}"
+          gh release create "$TAG" app/build/outputs/apk/debug/*.apk \
+            --draft \
+            --target "$HEAD_SHA" \
+            --title "טיוטה: $BRANCH #${{ github.run_number }}" \
+            --notes "בנייה מהענף $BRANCH ($HEAD_SHA). טיוטה פרטית, לא גרסה רשמית."
+
       # פרסום גרסה רק בהפעלה ידנית (workflow_dispatch) ורק אחרי אישור מפורש של המשתמש.
       # בכל push: בנייה, בדיקות ו-APK כ-artifact בלבד.
       - name: Publish to GitHub Release

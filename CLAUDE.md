@@ -21,6 +21,7 @@
 - `Meta` - משך וסימניות ב-`files/meta.json` הפרטי.
 - `ListActivity` - רשימה ונגן. `SettingsActivity` - הגדרות, גיבוי, root.
 - `Link` - ספק `il.ozerishi.recorder.link` (רק `call`), JSON דרך `LinkJson`. `OzerLink` - הכיוון ההפוך (תמלול בעוזר, ראו docs/link.md).
+- `CallRec` - הקלטות שיחה: Receiver ל-PHONE_STATE ושירות שמקליט (ניסיוני, רק עד אנדרואיד 8.1; מקורות VOICE_CALL, VOICE_COMMUNICATION, MIC, המקור שהצליח נשמר) לתת-התיקייה `calls`, והקלטות החייגן מתיקיות מוכרות או מהתיקייה שנבחרה (קריאה בלבד, id ‏`dialer/<נתיב>`). ברשימה - מקטע נפרד.
 - `Root` - su אופציונלי: `pm disable-user`/`pm enable` ל-`com.android.soundrecorder`, גיבוי ה-prefs שלו ליומן ב-`Ozer/originals`.
 - מועתקים מהעוזר (commit 9f4977b): `Ui`, `Updater`, `HebDate`, `Backup`, styles, keystore. לסמן בהערה כל שינוי.
 - `BackupFormat` (בדיקת כותרת, `recorder-backup.prev.json`) ו-`SharedBackup` (עותק ב-Documents/Ozer באנדרואיד 10+, שחזור מקובץ בבוחר הקבצים) - משותפים לכל האפליקציות הנלוות, מקור: ozer-common.
