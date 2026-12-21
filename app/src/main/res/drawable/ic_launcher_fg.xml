@@ -1,14 +1,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- אייקון 3: כפתור הקלטה אדום עם מיקרופון. מוקטן ל-80% כדי להישאר באזור הבטוח של האייקון האדפטיבי -->
+    <!-- אותם גוונים כמו האייקון של "עוזר אישי": רקע חום #9A4A16, שמנת #FBEBDD, כתום #EF9F27 -->
     <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="54" android:pivotY="54">
-        <path android:strokeColor="#E5262B" android:strokeAlpha="0.45" android:strokeWidth="3"
-            android:pathData="M54,14a40,40 0,1 1,0 80a40,40 0,1 1,0 -80z"/>
-        <path android:fillColor="#E5262B" android:pathData="M54,20a34,34 0,1 1,0 68a34,34 0,1 1,0 -68z"/>
-        <path android:fillColor="#FFFFFF" android:pathData="M54,34a8,8 0,0 1,8 8v12a8,8 0,0 1,-16 0v-12a8,8 0,0 1,8 -8z"/>
-        <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
-            android:pathData="M40,52a14,14 0,0 0,28 0"/>
-        <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
-            android:pathData="M54,66v8M47,74h14"/>
+        <path android:strokeColor="#FBEBDD" android:strokeAlpha="0.45" android:strokeWidth="3" android:pathData="M54,14a40,40 0,1 1,0 80a40,40 0,1 1,0 -80z"/>
+        <path android:fillColor="#EF9F27" android:pathData="M54,20a34,34 0,1 1,0 68a34,34 0,1 1,0 -68z"/>
+        <path android:fillColor="#FBEBDD" android:pathData="M54,34a8,8 0,0 1,8 8v12a8,8 0,0 1,-16 0v-12a8,8 0,0 1,8 -8z"/>
+        <path android:strokeColor="#FBEBDD" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M40,52a14,14 0,0 0,28 0"/>
+        <path android:strokeColor="#FBEBDD" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M54,66v8M47,74h14"/>
     </group>
 </vector>

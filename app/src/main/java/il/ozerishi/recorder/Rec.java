@@ -23,6 +23,10 @@ final class Rec {
     boolean stock;
     /** הקלטת שיחה של החייגן של הטלפון (גם stock = true: קריאה בלבד). */
     boolean dialer;
+    /** הקלטת שיחה (שלנו או של החייגן) - מוצגת ברשימת השיחות. */
+    boolean call;
+    /** שתי השורות ברשימה (Names.fill): שורה ראשונה מודגשת, ושנייה קטנה. null - שם ותאריך קצר. */
+    String line1, line2;
 
     String title() {
         return Fmt.title(name);

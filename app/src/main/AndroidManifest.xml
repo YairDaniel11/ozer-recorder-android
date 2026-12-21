@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- זיהוי שיחה בזמן הקלטה (נדרש רק מאנדרואיד 12) -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- שם הקלטת שיחה: המספר בשיחה יוצאת (הקלטת שיחות רק עד אנדרואיד 8.1), ושם איש הקשר למספר -->
+    <uses-permission android:name="android.permission.PROCESS_OUTGOING_CALLS" android:maxSdkVersion="27" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- עדכון גרסה מתוך האפליקציה (הפעולה היחידה שמשתמשת ברשת) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -85,6 +88,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.PHONE_STATE" />
+                <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
             </intent-filter>
         </receiver>
         <service

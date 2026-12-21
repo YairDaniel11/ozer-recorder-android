@@ -65,6 +65,10 @@ final class Prefs {
     static boolean showStock(Context c) { return sp(c).getBoolean("show_stock", true); }
     static void setShowStock(Context c, boolean v) { sp(c).edit().putBoolean("show_stock", v).apply(); }
 
+    /** בשורה הראשונה של הקלטה מהמכשיר: תאריך עברי (true) או לועזי. */
+    static boolean listDateHeb(Context c) { return sp(c).getBoolean("list_date_heb", true); }
+    static void setListDateHeb(Context c, boolean v) { sp(c).edit().putBoolean("list_date_heb", v).apply(); }
+
     // ----- הקלטת שיחות (CallRec) -----
     /** הקלטת שיחות אוטומטית (ניסיוני, עד אנדרואיד 8.1). */
     static boolean callRec(Context c) { return sp(c).getBoolean("call_rec", false); }

@@ -19,6 +19,7 @@ import java.util.List;
 public class SettingsActivity extends Activity {
     /** בחירת קובץ גיבוי בבוחר הקבצים של המערכת. */
     private static final int REQ_RESTORE_FILE = 10;
+    private static final int REQ_DIALER_DIR = 11;
     Ui ui;
     LinearLayout list;
 
@@ -114,6 +115,17 @@ public class SettingsActivity extends Activity {
         toggle("הקלטות המקליט המקורי ברשימה", "/sdcard/recordings, קריאה בלבד", Prefs.showStock(this), new Toggle() {
             @Override public void set(boolean v) { Prefs.setShowStock(SettingsActivity.this, v); }
         });
+        row("תאריך ברשימת ההקלטות", Prefs.listDateHeb(this) ? "עברי" : "לועזי", new Runnable() {
+            @Override public void run() {
+                ui.choose("תאריך ברשימת ההקלטות", new String[]{"עברי", "לועזי"}, Prefs.listDateHeb(SettingsActivity.this) ? 0 : 1,
+                        new Ui.OnChoose() {
+                            @Override public void onChoose(int i) {
+                                Prefs.setListDateHeb(SettingsActivity.this, i == 0);
+                                rebuild();
+                            }
+                        });
+            }
+        });
         if (Store.scoped()) {
             info("מיקום ההקלטות", Store.where(this) + "\n(באנדרואיד 10 ומעלה המערכת קובעת את התיקייה)");
         } else {
@@ -166,17 +178,22 @@ public class SettingsActivity extends Activity {
             @Override public void run() { Updater.manualCheck(SettingsActivity.this, ui); }
         });
 
-        // אודות: שורה אחת שנפתחת ונסגרת באישור, במקום מקטע שלם
-        final String closed = "מקליט קול · אישור - פרטים";
-        final String open = "מקליט קול\nאפליקציה נלווית ל\"עוזר אישי\". עובדת לגמרי לבד, בלי רשת (חוץ מבדיקת עדכונים).\n"
-                + "github.com/YairDaniel11/ozer-recorder-android";
-        final TextView[] about = new TextView[1];
-        about[0] = row("אודות", closed, new Runnable() {
-            @Override public void run() {
-                boolean isOpen = about[0].getText().toString().equals(open);
-                about[0].setText(isOpen ? closed : open);
-            }
+        // אודות: חלון משלו עם הסבר על האפליקציה
+        row("אודות", "מקליט קול · גרסה " + Updater.current(this), new Runnable() {
+            @Override public void run() { about(); }
         });
+    }
+
+    /** חלון "אודות": למה משמשת האפליקציה. */
+    private void about() {
+        ui.message("אודות - מקליט קול",
+                "מקליט קול פשוט בעברית, שנוח להפעיל גם במקשים.\n\n"
+                        + "• הקלטה, השהיה והמשך, וסימניות בתוך ההקלטה.\n"
+                        + "• רשימת ההקלטות: הקלטות מהמכשיר והקלטות שיחה, כל אחת בחלון משלה, עם השמעה, שינוי שם, שיתוף ומחיקה.\n"
+                        + "• הקלטות השיחה שהחייגן של הטלפון שומר מוצגות כאן לפי איש הקשר או המספר.\n"
+                        + "• אפשר להפעיל ולעצור הקלטה בקול דרך \"עוזר אישי\", ולתמלל בו הקלטות.\n\n"
+                        + "האפליקציה עובדת לגמרי לבד: בלי רשת (חוץ מבדיקת עדכונים), בלי root ובלי העוזר.\n\n"
+                        + "גרסה " + Updater.current(this));
     }
 
     /** הקלטת שיחות (ניסיוני) ותיקיית ההקלטות של החייגן (CallRec). */
@@ -189,7 +206,8 @@ public class SettingsActivity extends Activity {
                     Prefs.setCallRec(SettingsActivity.this, v);
                     if (v && Build.VERSION.SDK_INT >= 23) {
                         List<String> need = new ArrayList<>();
-                        for (String p : new String[]{android.Manifest.permission.READ_PHONE_STATE, android.Manifest.permission.RECORD_AUDIO}) {
+                        for (String p : new String[]{android.Manifest.permission.READ_PHONE_STATE, android.Manifest.permission.RECORD_AUDIO,
+                                "android.permission.PROCESS_OUTGOING_CALLS", android.Manifest.permission.READ_CONTACTS}) {
                             if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(p);
                         }
                         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 3);
@@ -231,7 +249,8 @@ public class SettingsActivity extends Activity {
                 }
             }
         }
-        labels.add("הקלדת נתיב...");
+        // בלי הקלדת נתיב: בחירה בסייר הקבצים (או דפדוף בתיקיות כשאין סייר)
+        labels.add("בחירת תיקייה בסייר הקבצים...");
         String cur = Prefs.dialerDir(this);
         int sel = Math.max(0, paths.indexOf(cur));
         ui.choose("תיקיית הקלטות השיחה של החייגן", labels.toArray(new String[0]), sel, new Ui.OnChoose() {
@@ -241,18 +260,18 @@ public class SettingsActivity extends Activity {
                     rebuild();
                     return;
                 }
-                String start = Prefs.dialerDir(SettingsActivity.this);
-                ui.input("נתיב התיקייה (למשל /sdcard/CallRecord)", start.length() > 0 ? start : "/sdcard/", new Ui.OnText() {
-                    @Override public void onText(String t) {
-                        String p = t.trim();
-                        if (p.length() > 0 && !new java.io.File(p).isDirectory()) {
-                            ui.message("הקלטות של החייגן", "התיקייה " + p + " לא נמצאה.");
-                            return;
-                        }
-                        Prefs.setDialerDir(SettingsActivity.this, p);
-                        rebuild();
-                    }
-                });
+                if (!FolderPicker.system(SettingsActivity.this, REQ_DIALER_DIR)) browseDialerDir();
+            }
+        });
+    }
+
+    /** דפדוף בתיקיות בתוך האפליקציה (אנדרואיד 4.4, או כשסייר הקבצים לא החזיר תיקייה שאפשר לקרוא). */
+    private void browseDialerDir() {
+        String cur = Prefs.dialerDir(this);
+        FolderPicker.browse(this, ui, cur.length() > 0 ? new java.io.File(cur) : null, new FolderPicker.OnFolder() {
+            @Override public void onFolder(java.io.File dir) {
+                Prefs.setDialerDir(SettingsActivity.this, dir.getAbsolutePath());
+                rebuild();
             }
         });
     }
@@ -368,6 +387,18 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_DIALER_DIR) {
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            java.io.File dir = FolderPicker.toFile(this, data.getData());
+            if (dir == null) {
+                android.widget.Toast.makeText(this, "את התיקייה הזו אי אפשר לקרוא כאן - בחר אותה בדפדוף בתיקיות", android.widget.Toast.LENGTH_LONG).show();
+                browseDialerDir();
+                return;
+            }
+            Prefs.setDialerDir(this, dir.getAbsolutePath());
+            rebuild();
+            return;
+        }
         if (req != REQ_RESTORE_FILE || res != RESULT_OK || data == null || data.getData() == null) return;
         try {
             confirmRestore(Backup.parse(SharedBackup.readPicked(this, data.getData())));

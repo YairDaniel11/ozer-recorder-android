@@ -32,6 +32,12 @@ import java.util.List;
  */
 public class ListActivity extends Activity implements Engine.Listener {
     static final String EXTRA_PLAY_ID = "play_id";
+    /** איזה חלון: HUB - שני כפתורים (הקלטות מהמכשיר / הקלטות שיחה), DEVICE או CALLS - הרשימה עצמה. */
+    static final String EXTRA_KIND = "kind";
+    static final int HUB = 0, DEVICE = 1, CALLS = 2;
+    private static final int REQ_CONTACTS = 5;
+    private int kind;
+    private TextView keysHint;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     Ui ui;
@@ -56,7 +62,13 @@ public class ListActivity extends Activity implements Engine.Listener {
         Ui.applyTheme(this);
         super.onCreate(b);
         playOnLoad = getIntent().getStringExtra(EXTRA_PLAY_ID);
+        kind = getIntent().getIntExtra(EXTRA_KIND, HUB);
+        if (playOnLoad != null) kind = DEVICE;
         build();
+        // הקלטות שיחה: שם איש הקשר במקום המספר - צריך הרשאה לאנשי הקשר (פעם אחת)
+        if (kind == CALLS && b == null && !Names.canReadContacts(this) && Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, REQ_CONTACTS);
+        }
     }
 
     private void build() {
@@ -65,7 +77,7 @@ public class ListActivity extends Activity implements Engine.Listener {
         LinearLayout root = ui.column();
         root.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(16));
         if (Build.VERSION.SDK_INT >= 35) root.setFitsSystemWindows(true);
-        header = ui.text("ההקלטות", 22, ui.onSurface, true);
+        header = ui.text(title(-1), 22, ui.onSurface, true);
         header.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(8));
         root.addView(header);
 
@@ -131,6 +143,8 @@ public class ListActivity extends Activity implements Engine.Listener {
         TextView keys = ui.text("מקשים: אישור - השמעה · תפריט - פעולות · 5 השמעה/השהיה · 4/6 עשר שניות · 1/3 סימניות · # עצירה",
                 13, ui.onSurfaceVariant, false);
         keys.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), 0);
+        if (kind == HUB) keys.setVisibility(View.GONE);
+        keysHint = keys;
         root.addView(keys);
         ScrollView sv = new ScrollView(this);
         sv.addView(root);
@@ -215,6 +229,7 @@ public class ListActivity extends Activity implements Engine.Listener {
                 canTranscribe = OzerLink.canTranscribe(app);
                 final List<Rec> stock = Prefs.showStock(app) ? Store.stock(app) : new ArrayList<Rec>();
                 final List<Rec> calls = CallRec.all(app);
+                Names.fill(app, own, calls, stock);
                 main.post(new Runnable() {
                     @Override public void run() {
                         if (gen != loadGen || isFinishing()) return;
@@ -243,9 +258,26 @@ public class ListActivity extends Activity implements Engine.Listener {
         int focusIdx = f != null && f.getParent() == list ? list.indexOfChild(f) : -1;
         list.removeAllViews();
         detailViews.clear();
-        header.setText(own.isEmpty() ? "ההקלטות" : "ההקלטות (" + own.size() + ")");
+        if (kind == HUB) {
+            showHub(own.size(), calls.size(), stock.size(), f);
+            return;
+        }
+        if (kind == CALLS) {
+            // חלון הקלטות השיחה: רק השיחות
+            own = new ArrayList<>();
+            stock = new ArrayList<>();
+        } else {
+            calls = new ArrayList<>();
+        }
+        header.setText(title(kind == CALLS ? calls.size() : own.size()));
         View first = null;
-        if (own.isEmpty()) {
+        if (kind == CALLS && calls.isEmpty()) {
+            TextView t = ui.text("אין הקלטות שיחה.\nאם החייגן של הטלפון מקליט שיחות, אפשר לבחור את התיקייה שלו בהגדרות, תחת \"הקלטות של החייגן\".",
+                    15, ui.onSurfaceVariant, false);
+            t.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
+            list.addView(t);
+        }
+        if (kind == DEVICE && own.isEmpty()) {
             TextView t = ui.text("אין עדיין הקלטות. חזור ולחץ 5 כדי להקליט.", 15, ui.onSurfaceVariant, false);
             t.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             list.addView(t);
@@ -254,13 +286,10 @@ public class ListActivity extends Activity implements Engine.Listener {
             View v = row(r);
             if (first == null) first = v;
         }
-        // הקלטות שיחה - בנפרד מהקלטות המכשיר (שלנו מ-calls, ושל החייגן לקריאה בלבד)
-        if (!calls.isEmpty()) {
-            list.addView(ui.section("הקלטות שיחה (" + calls.size() + ")"));
-            for (Rec r : calls) {
-                View v = row(r);
-                if (first == null) first = v;
-            }
+        // הקלטות שיחה (שלנו, ושל החייגן לקריאה בלבד) - בחלון משלהן
+        for (Rec r : calls) {
+            View v = row(r);
+            if (first == null) first = v;
         }
         if (!stock.isEmpty()) {
             list.addView(ui.section("מהמקליט המקורי (" + stock.size() + ") - קריאה בלבד"));
@@ -283,6 +312,51 @@ public class ListActivity extends Activity implements Engine.Listener {
         View target = focusId != null ? rowOf(focusId) : null;
         if (target == null && focusIdx >= 0) target = rowNear(focusIdx);
         (target != null ? target : first).requestFocus();
+    }
+
+    /** כותרת החלון; n < 0 - בלי מספר. */
+    private String title(int n) {
+        String t = kind == CALLS ? "הקלטות שיחה" : kind == DEVICE ? "הקלטות מהמכשיר" : "ההקלטות";
+        return n > 0 ? t + " (" + n + ")" : t;
+    }
+
+    /** החלון הראשי של ההקלטות: שני כפתורים גדולים, כל אחד פותח חלון משלו. */
+    private void showHub(int device, int calls, int stock, View oldFocus) {
+        header.setText(title(-1));
+        TextView a = hubButton("הקלטות מהמכשיר", count(device) + (stock > 0 ? " · ועוד " + stock + " מהמקליט המקורי" : ""), DEVICE);
+        hubButton("הקלטות שיחה", count(calls), CALLS);
+        boolean wasOnHub = oldFocus != null && oldFocus.getTag() instanceof Integer;
+        View back = wasOnHub ? list.findViewWithTag(oldFocus.getTag()) : null;
+        (back != null ? back : a).requestFocus();
+    }
+
+    private static String count(int n) {
+        return n == 0 ? "אין הקלטות" : n == 1 ? "הקלטה אחת" : n + " הקלטות";
+    }
+
+    private TextView hubButton(String title, String sub, final int k) {
+        // הכותרת גדולה ומודגשת, ומתחתיה בקטן - כמה הקלטות יש
+        android.text.SpannableString txt = new android.text.SpannableString(title + "\n" + sub);
+        txt.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), 0);
+        txt.setSpan(new android.text.style.RelativeSizeSpan(0.75f), title.length() + 1, txt.length(), 0);
+        TextView b = ui.tonal(txt);
+        b.setTypeface(android.graphics.Typeface.DEFAULT);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19 * ui.scale);
+        b.setMinHeight(ui.dp(84));
+        b.setSingleLine(false);
+        b.setGravity(Gravity.CENTER);
+        b.setTag(k);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(ListActivity.this, ListActivity.class).putExtra(EXTRA_KIND, k));
+            }
+        });
+        list.addView(b, ui.margins(Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 4, 6, 4, 6));
+        return b;
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (req == REQ_CONTACTS) load();
     }
 
     private static boolean inside(View v, View parent) {
@@ -319,11 +393,16 @@ public class ListActivity extends Activity implements Engine.Listener {
         LinearLayout line = ui.row();
         if (android.os.Build.VERSION.SDK_INT >= 17) line.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout texts = ui.column();
-        TextView name = ui.text(r.title(), 17, ui.onSurface, true);
+        // שורה ראשונה מודגשת ושנייה קטנה (Names): בשיחה - איש הקשר/המספר ומתחת התאריך;
+        // בהקלטה מהמכשיר - התאריך (עברי/לועזי לפי ההגדרות) ומתחת שם ההקלטה
+        TextView name = ui.text(r.line1 != null ? r.line1 : r.title(), 17, ui.onSurface, true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         texts.addView(name);
-        texts.addView(ui.text(Fmt.shortDate(r.date, System.currentTimeMillis()), 14, ui.onSurfaceVariant, false));
+        TextView second = ui.text(r.line2 != null ? r.line2 : Fmt.shortDate(r.date, System.currentTimeMillis()), 14, ui.onSurfaceVariant, false);
+        second.setSingleLine(true);
+        second.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(second);
         TextView d = ui.text(details(r), 15, ui.onPrimaryContainer, true);
         d.setSingleLine(true);
         d.setGravity(android.view.Gravity.CENTER);
@@ -698,6 +777,7 @@ public class ListActivity extends Activity implements Engine.Listener {
     }
 
     @Override public boolean onKeyDown(int code, KeyEvent e) {
+        if (kind == HUB) return super.onKeyDown(code, e);
         switch (code) {
             case KeyEvent.KEYCODE_5:
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
@@ -746,9 +826,10 @@ public class ListActivity extends Activity implements Engine.Listener {
         return super.onKeyDown(code, e);
     }
 
+    /** בלי playId - החלון עם שני הכפתורים; עם playId - ישר לרשימת ההקלטות מהמכשיר, ומשמיעים אותה. */
     static void open(Activity a, String playId) {
         Intent i = new Intent(a, ListActivity.class);
-        if (playId != null) i.putExtra(EXTRA_PLAY_ID, playId);
+        if (playId != null) i.putExtra(EXTRA_PLAY_ID, playId).putExtra(EXTRA_KIND, DEVICE);
         a.startActivity(i);
     }
 

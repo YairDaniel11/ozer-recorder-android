@@ -56,6 +56,7 @@ final class CallRec {
             for (File f : all) {
                 if (!f.isFile() || !Fmt.isAudio(f.getName()) || f.length() == 0) continue;
                 Rec r = Store.fromFile(f, false);
+                r.call = true;
                 r.durationMs = Meta.duration(c, r.id);
                 out.add(r);
             }
@@ -112,6 +113,7 @@ final class CallRec {
                 Rec r = Store.fromFile(f, true);
                 r.id = "dialer/" + f.getAbsolutePath();
                 r.dialer = true;
+                r.call = true;
                 r.durationMs = Meta.duration(c, r.id);
                 out.add(r);
             }
@@ -128,21 +130,34 @@ final class CallRec {
 
     // ---------- זיהוי שיחה ----------
 
+    /** המספר בשיחה הנוכחית (מהצלצול או מהחיוג), עד סוף השיחה. */
+    static volatile String lastNumber;
+
     public static final class Receiver extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
-            if (!TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(i.getAction())) return;
             if (!Prefs.callRec(c) || !supported()) return;
+            // המספר לשם ההקלטה: שיחה יוצאת - מ-NEW_OUTGOING_CALL, נכנסת - מהצלצול
+            if (Intent.ACTION_NEW_OUTGOING_CALL.equals(i.getAction())) {
+                lastNumber = i.getStringExtra(Intent.EXTRA_PHONE_NUMBER);
+                return;
+            }
+            if (!TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(i.getAction())) return;
             String st = i.getStringExtra(TelephonyManager.EXTRA_STATE);
+            @SuppressWarnings("deprecation") String in = i.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
+            if (TelephonyManager.EXTRA_STATE_RINGING.equals(st) && in != null) lastNumber = in;
             Files.initLog(c);
             try {
                 if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(st)) {
                     // המיקרופון תפוס בהקלטה רגילה - לא מתחילים הקלטת שיחה
                     if (Engine.get().state() != Engine.IDLE) return;
-                    Intent s = new Intent(c, CallService.class).setAction(CallService.START);
+                    if (in != null) lastNumber = in;
+                    Intent s = new Intent(c, CallService.class).setAction(CallService.START)
+                            .putExtra(CallService.EXTRA_NUMBER, lastNumber);
                     if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s);
                     else c.startService(s);
                 } else if (TelephonyManager.EXTRA_STATE_IDLE.equals(st)) {
                     c.startService(new Intent(c, CallService.class).setAction(CallService.STOP));
+                    lastNumber = null;
                 }
             } catch (Throwable t) {
                 Files.log("הקלטת שיחה: " + t);
@@ -154,6 +169,7 @@ final class CallRec {
 
     public static final class CallService extends Service {
         static final String START = "il.ozerishi.recorder.CALL_START", STOP = "il.ozerishi.recorder.CALL_STOP";
+        static final String EXTRA_NUMBER = "number";
         private static final String CHANNEL = "calls";
         /** VOICE_CALL, VOICE_COMMUNICATION, MIC */
         private static final int[] SOURCES = {4, 7, 1};
@@ -161,6 +177,7 @@ final class CallRec {
         private MediaRecorder mr;
         private File file;
         private long started;
+        private String number;
 
         @Override public IBinder onBind(Intent i) {
             return null;
@@ -169,6 +186,7 @@ final class CallRec {
         @Override public int onStartCommand(Intent i, int flags, int id) {
             String a = i != null ? i.getAction() : null;
             if (START.equals(a)) {
+                if (i.getStringExtra(EXTRA_NUMBER) != null) number = i.getStringExtra(EXTRA_NUMBER);
                 startForeground(7, note("מקליט את השיחה"));
                 if (mr == null && !begin()) {
                     stopForeground(true);
@@ -228,10 +246,25 @@ final class CallRec {
             if (file != null && file.length() < 1024) {
                 file.delete();
             } else if (file != null) {
+                file = named(file, number, started);
                 Meta.put(this, file.getName(), dur, null);
                 Store.scan(this, file);
             }
             file = null;
+            number = null;
+        }
+
+        /** שם סופי: "איש הקשר. 21.10.26" או "0545678950. 21.10.26" (Names), ובשם תפוס - " (2)" וכו'. */
+        private File named(File f, String num, long ms) {
+            if (num == null || num.trim().length() == 0) num = null;
+            String who = num != null ? Names.contact(this, num, new java.util.HashMap<String, String>()) : null;
+            if (who == null) who = num;
+            String base = Names.callBase(who, ms);
+            File to = new File(f.getParentFile(), base + ".m4a");
+            for (int k = 2; to.exists() && k < 100; k++) to = new File(f.getParentFile(), base + " (" + k + ").m4a");
+            if (!to.exists() && f.renameTo(to)) return to;
+            Files.log("הקלטת שיחה: שינוי השם נכשל: " + to.getName());
+            return f;
         }
 
         @Override public void onDestroy() {
