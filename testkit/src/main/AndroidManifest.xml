@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- כלי בדיקה בלבד: מקלדת שמוחקת במקש חזרה (כמו במכשיר מקשים), ולוח עברי מדומה עם שלושה אירועי דוגמה -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="לוח לדוגמה">
+        <service android:name=".Kime" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/kime" />
+        </service>
+        <receiver android:name=".Cmd" android:exported="true" />
+        <provider android:name=".Events" android:exported="true"
+            android:authorities="com.sec.jewishcalendar.events.provider.Events" />
+    </application>
+</manifest>
