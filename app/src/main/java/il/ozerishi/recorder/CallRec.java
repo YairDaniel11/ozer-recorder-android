@@ -74,6 +74,17 @@ final class CallRec {
             "MIUI/sound_recorder/call_rec", "Music/Recordings/Call Recordings", "VoiceRecorder/Call", "Recorder/call",
     };
 
+    /** ההרשאה לקריאת קבצים של אפליקציות אחרות (הקלטות החייגן), או null כשאין צורך לבקש (עד אנדרואיד 5.1). */
+    static String readPermission() {
+        return Build.VERSION.SDK_INT < 23 ? null
+                : Build.VERSION.SDK_INT < 33 ? android.Manifest.permission.READ_EXTERNAL_STORAGE : "android.permission.READ_MEDIA_AUDIO";
+    }
+
+    static boolean canRead(Context c) {
+        String p = readPermission();
+        return p == null || c.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
     /** תיקיות של החייגן שקיימות במכשיר: הנבחרת בהגדרות, או כל המוכרות שנמצאו. */
     static List<File> dialerDirs(Context c) {
         List<File> out = new ArrayList<>();

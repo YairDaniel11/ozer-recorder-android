@@ -21,7 +21,7 @@
 - `Meta` - משך וסימניות ב-`files/meta.json` הפרטי.
 - `ListActivity` - רשימה ונגן. `SettingsActivity` - הגדרות, גיבוי, root.
 - `Link` - ספק `il.ozerishi.recorder.link` (רק `call`), JSON דרך `LinkJson`. `OzerLink` - הכיוון ההפוך (תמלול בעוזר, ראו docs/link.md).
-- `CallRec` - הקלטות שיחה: Receiver ל-PHONE_STATE ושירות שמקליט (ניסיוני, רק עד אנדרואיד 8.1; מקורות VOICE_CALL, VOICE_COMMUNICATION, MIC, המקור שהצליח נשמר) לתת-התיקייה `calls`, והקלטות החייגן מתיקיות מוכרות או מהתיקייה שנבחרה (קריאה בלבד, id ‏`dialer/<נתיב>`). שם הקלטה שלנו: "איש הקשר. 21.10.26" / "0545678950. 21.10.26" (`Names.callBase`).
+- `CallRec` - הקלטות שיחה: Receiver ל-PHONE_STATE ושירות שמקליט (ניסיוני, רק עד אנדרואיד 8.1; מקורות VOICE_CALL, VOICE_COMMUNICATION, MIC, המקור שהצליח נשמר) לתת-התיקייה `calls`, והקלטות החייגן מתיקיות מוכרות או מהתיקייה שנבחרה (קריאה בלבד, id ‏`dialer/<נתיב>`; ההרשאה - `CallRec.readPermission`, מתבקשת בכניסה לחלון השיחות. `requestLegacyExternalStorage` - רק בשביל אנדרואיד 10). שם הקלטה שלנו: "איש הקשר. 21.10.26" / "0545678950. 21.10.26" (`Names.callBase`).
 - `ListActivity` - בלי `EXTRA_KIND`: חלון עם שני כפתורים (הקלטות מהמכשיר / הקלטות שיחה), וכל אחד פותח `ListActivity` משלו (`DEVICE`/`CALLS`). השורות ברשימה - `Names.fill`: בשיחה איש הקשר/המספר ומתחת התאריך; מהמכשיר התאריך (עברי/לועזי, `Prefs.listDateHeb`) ומתחת השם או "הקלטה N".
 - **אין הקלדת נתיב בשום מקום:** בחירת תיקייה - `FolderPicker` (סייר הקבצים של המערכת, ובלעדיו דפדוף בתיקיות בתוך האפליקציה).
 - `Root` - su אופציונלי: `pm disable-user`/`pm enable` ל-`com.android.soundrecorder`, גיבוי ה-prefs שלו ליומן ב-`Ozer/originals`.

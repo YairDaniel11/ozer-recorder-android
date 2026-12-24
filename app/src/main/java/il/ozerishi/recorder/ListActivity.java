@@ -65,9 +65,12 @@ public class ListActivity extends Activity implements Engine.Listener {
         kind = getIntent().getIntExtra(EXTRA_KIND, HUB);
         if (playOnLoad != null) kind = DEVICE;
         build();
-        // הקלטות שיחה: שם איש הקשר במקום המספר - צריך הרשאה לאנשי הקשר (פעם אחת)
-        if (kind == CALLS && b == null && !Names.canReadContacts(this) && Build.VERSION.SDK_INT >= 23) {
-            requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, REQ_CONTACTS);
+        // הקלטות שיחה: הרשאה לקרוא את ההקלטות של החייגן, ולאנשי הקשר - שם במקום המספר
+        if (kind == CALLS && b == null && Build.VERSION.SDK_INT >= 23) {
+            List<String> need = new ArrayList<>();
+            if (!CallRec.canRead(this)) need.add(CallRec.readPermission());
+            if (!Names.canReadContacts(this)) need.add(android.Manifest.permission.READ_CONTACTS);
+            if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_CONTACTS);
         }
     }
 
@@ -272,7 +275,9 @@ public class ListActivity extends Activity implements Engine.Listener {
         header.setText(title(kind == CALLS ? calls.size() : own.size()));
         View first = null;
         if (kind == CALLS && calls.isEmpty()) {
-            TextView t = ui.text("אין הקלטות שיחה.\nאם החייגן של הטלפון מקליט שיחות, אפשר לבחור את התיקייה שלו בהגדרות, תחת \"הקלטות של החייגן\".",
+            TextView t = ui.text("אין הקלטות שיחה.\n" + (CallRec.canRead(this)
+                            ? "אם החייגן של הטלפון מקליט שיחות, אפשר לבחור את התיקייה שלו בהגדרות, תחת \"הקלטות של החייגן\"."
+                            : "כדי להציג הקלטות של החייגן צריך לאשר למקליט גישה לקובצי שמע, בהגדרות המערכת > אפליקציות > מקליט קול > הרשאות."),
                     15, ui.onSurfaceVariant, false);
             t.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             list.addView(t);
