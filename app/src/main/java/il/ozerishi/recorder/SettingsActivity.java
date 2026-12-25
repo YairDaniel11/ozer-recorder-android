@@ -1,6 +1,7 @@
 package il.ozerishi.recorder;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -11,8 +12,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** הגדרות: הקלטה, מראה, עדכונים ואודות. שורה = כותרת + ערך נוכחי; אישור פותח בחירה. */
 public class SettingsActivity extends Activity {
+    /** בחירת קובץ גיבוי בבוחר הקבצים של המערכת. */
+    private static final int REQ_RESTORE_FILE = 10;
+    private static final int REQ_DIALER_DIR = 11;
     Ui ui;
     LinearLayout list;
 
@@ -20,6 +27,27 @@ public class SettingsActivity extends Activity {
         Ui.applyTheme(this);
         super.onCreate(b);
         build();
+        // אחרי recreate (שינוי צבע, מצב או גודל טקסט) - המיקוד חוזר לשורה שבה עמדנו
+        if (b != null) focusAt(b.getInt(FOCUS, -1));
+    }
+
+    private static final String FOCUS = "focus_row";
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(FOCUS, focusIndex());
+    }
+
+    /** מקום השורה שבמיקוד בתוך הרשימה, או -1. */
+    private int focusIndex() {
+        View f = getCurrentFocus();
+        return f != null && list != null && f.getParent() == list ? list.indexOfChild(f) : -1;
+    }
+
+    private void focusAt(int i) {
+        if (i < 0 || list == null || i >= list.getChildCount()) return;
+        View v = list.getChildAt(i);
+        if (v.isFocusable()) v.requestFocus();
     }
 
     void build() {
@@ -39,7 +67,9 @@ public class SettingsActivity extends Activity {
 
     /** בונה מחדש אחרי שינוי מראה (צבע, מצב, גודל). */
     void rebuild() {
+        int i = focusIndex();
         build();
+        focusAt(i);
     }
 
     void fill() {
@@ -85,6 +115,17 @@ public class SettingsActivity extends Activity {
         toggle("הקלטות המקליט המקורי ברשימה", "/sdcard/recordings, קריאה בלבד", Prefs.showStock(this), new Toggle() {
             @Override public void set(boolean v) { Prefs.setShowStock(SettingsActivity.this, v); }
         });
+        row("תאריך ברשימת ההקלטות", Prefs.listDateHeb(this) ? "עברי" : "לועזי", new Runnable() {
+            @Override public void run() {
+                ui.choose("תאריך ברשימת ההקלטות", new String[]{"עברי", "לועזי"}, Prefs.listDateHeb(SettingsActivity.this) ? 0 : 1,
+                        new Ui.OnChoose() {
+                            @Override public void onChoose(int i) {
+                                Prefs.setListDateHeb(SettingsActivity.this, i == 0);
+                                rebuild();
+                            }
+                        });
+            }
+        });
         if (Store.scoped()) {
             info("מיקום ההקלטות", Store.where(this) + "\n(באנדרואיד 10 ומעלה המערכת קובעת את התיקייה)");
         } else {
@@ -92,6 +133,8 @@ public class SettingsActivity extends Activity {
                 @Override public void run() { chooseLocation(); }
             });
         }
+
+        callSection();
 
         extraSections();
 
@@ -135,9 +178,102 @@ public class SettingsActivity extends Activity {
             @Override public void run() { Updater.manualCheck(SettingsActivity.this, ui); }
         });
 
-        list.addView(ui.section("אודות"));
-        info("מקליט קול", "אפליקציה נלווית ל\"עוזר אישי\". עובדת לגמרי לבד, בלי רשת (חוץ מבדיקת עדכונים).\n"
-                + "github.com/YairDaniel11/ozer-recorder-android");
+        // אודות: חלון משלו עם הסבר על האפליקציה
+        row("אודות", "מקליט קול · גרסה " + Updater.current(this), new Runnable() {
+            @Override public void run() { about(); }
+        });
+    }
+
+    /** חלון "אודות": למה משמשת האפליקציה. */
+    private void about() {
+        ui.message("אודות - מקליט קול",
+                "מקליט קול פשוט בעברית, שנוח להפעיל גם במקשים.\n\n"
+                        + "• הקלטה, השהיה והמשך, וסימניות בתוך ההקלטה.\n"
+                        + "• רשימת ההקלטות: הקלטות מהמכשיר והקלטות שיחה, כל אחת בחלון משלה, עם השמעה, שינוי שם, שיתוף ומחיקה.\n"
+                        + "• הקלטות השיחה שהחייגן של הטלפון שומר מוצגות כאן לפי איש הקשר או המספר.\n"
+                        + "• אפשר להפעיל ולעצור הקלטה בקול דרך \"עוזר אישי\", ולתמלל בו הקלטות.\n\n"
+                        + "האפליקציה עובדת לגמרי לבד: בלי רשת (חוץ מבדיקת עדכונים), בלי root ובלי העוזר.\n\n"
+                        + "גרסה " + Updater.current(this));
+    }
+
+    /** הקלטת שיחות (ניסיוני) ותיקיית ההקלטות של החייגן (CallRec). */
+    void callSection() {
+        list.addView(ui.section("הקלטות שיחה"));
+        if (CallRec.supported()) {
+            toggle("הקלטת שיחות אוטומטית (ניסיוני)", "בכל שיחה, לרשימה \"הקלטות שיחה\". בחלק מהמכשירים יוקלט רק הצד שלך",
+                    Prefs.callRec(this), new Toggle() {
+                @Override public void set(boolean v) {
+                    Prefs.setCallRec(SettingsActivity.this, v);
+                    if (v && Build.VERSION.SDK_INT >= 23) {
+                        List<String> need = new ArrayList<>();
+                        for (String p : new String[]{android.Manifest.permission.READ_PHONE_STATE, android.Manifest.permission.RECORD_AUDIO,
+                                "android.permission.PROCESS_OUTGOING_CALLS", android.Manifest.permission.READ_CONTACTS}) {
+                            if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(p);
+                        }
+                        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 3);
+                    }
+                    if (v) ui.message("הקלטת שיחות", "השיחה הבאה תוקלט אוטומטית, וההקלטה תופיע ברשימת ההקלטות תחת \"הקלטות שיחה\".\n\n"
+                            + "זה ניסיוני: יש מכשירים שמקליטים את שני הצדדים, יש שמקליטים רק את הצד שלך (אפשר להפעיל רמקול), "
+                            + "ויש שלא מאפשרים בכלל. כדאי לבדוק בשיחה קצרה.\n\nבחלק מהמקומות חובה ליידע את הצד השני שהשיחה מוקלטת.");
+                }
+            });
+        } else {
+            row("הקלטת שיחות אוטומטית", "לא זמין באנדרואיד 9 ומעלה", new Runnable() {
+                @Override public void run() {
+                    ui.message("הקלטת שיחות", "מאנדרואיד 9 המערכת לא נותנת לאפליקציה רגילה להקליט שיחות. "
+                            + "אם החייגן של הטלפון מקליט שיחות בעצמו, ההקלטות שלו יופיעו כאן ברשימה \"הקלטות שיחה\".");
+                }
+            });
+        }
+        String chosen = Prefs.dialerDir(this);
+        List<java.io.File> found = CallRec.dialerDirs(this);
+        String value = chosen.length() > 0 ? chosen
+                : found.isEmpty() ? "חיפוש בתיקיות המוכרות - לא נמצאה תיקייה" : "חיפוש בתיקיות המוכרות - נמצא: " + found.get(0).getAbsolutePath()
+                        + (found.size() > 1 ? " ועוד " + (found.size() - 1) : "");
+        row("הקלטות של החייגן", value, new Runnable() {
+            @Override public void run() { chooseDialerDir(); }
+        });
+    }
+
+    private void chooseDialerDir() {
+        final List<String> paths = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        labels.add("חיפוש בתיקיות המוכרות");
+        paths.add("");
+        for (java.io.File root : Store.roots(this)) {
+            for (String d : CallRec.DIALER_DIRS) {
+                java.io.File f = new java.io.File(root, d);
+                if (f.isDirectory() && !paths.contains(f.getAbsolutePath())) {
+                    labels.add(f.getAbsolutePath());
+                    paths.add(f.getAbsolutePath());
+                }
+            }
+        }
+        // בלי הקלדת נתיב: בחירה בסייר הקבצים (או דפדוף בתיקיות כשאין סייר)
+        labels.add("בחירת תיקייה בסייר הקבצים...");
+        String cur = Prefs.dialerDir(this);
+        int sel = Math.max(0, paths.indexOf(cur));
+        ui.choose("תיקיית הקלטות השיחה של החייגן", labels.toArray(new String[0]), sel, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                if (i < paths.size()) {
+                    Prefs.setDialerDir(SettingsActivity.this, paths.get(i));
+                    rebuild();
+                    return;
+                }
+                if (!FolderPicker.system(SettingsActivity.this, REQ_DIALER_DIR)) browseDialerDir();
+            }
+        });
+    }
+
+    /** דפדוף בתיקיות בתוך האפליקציה (אנדרואיד 4.4, או כשסייר הקבצים לא החזיר תיקייה שאפשר לקרוא). */
+    private void browseDialerDir() {
+        String cur = Prefs.dialerDir(this);
+        FolderPicker.browse(this, ui, cur.length() > 0 ? new java.io.File(cur) : null, new FolderPicker.OnFolder() {
+            @Override public void onFolder(java.io.File dir) {
+                Prefs.setDialerDir(SettingsActivity.this, dir.getAbsolutePath());
+                rebuild();
+            }
+        });
     }
 
     /** מקטעים שנוספים בשלבים הבאים (גיבוי, חיבור לעוזר, root). */
@@ -157,6 +293,11 @@ public class SettingsActivity extends Activity {
         });
         row("שחזור הגדרות", "מהקובץ " + Backup.FILE, new Runnable() {
             @Override public void run() { restore(); }
+        });
+        row("שחזור מקובץ אחר", "בחירת קובץ גיבוי, למשל מ-Documents/Ozer אחרי התקנה מחדש", new Runnable() {
+            @Override public void run() {
+                if (!SharedBackup.pick(SettingsActivity.this, REQ_RESTORE_FILE)) ui.message("שחזור הגדרות", "אין במכשיר אפליקציה לבחירת קבצים.");
+            }
         });
 
         list.addView(ui.section("עוזר אישי"));
@@ -244,17 +385,61 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_DIALER_DIR) {
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            java.io.File dir = FolderPicker.toFile(this, data.getData());
+            if (dir == null) {
+                android.widget.Toast.makeText(this, "את התיקייה הזו אי אפשר לקרוא כאן - בחר אותה בדפדוף בתיקיות", android.widget.Toast.LENGTH_LONG).show();
+                browseDialerDir();
+                return;
+            }
+            Prefs.setDialerDir(this, dir.getAbsolutePath());
+            rebuild();
+            return;
+        }
+        if (req != REQ_RESTORE_FILE || res != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            confirmRestore(Backup.parse(SharedBackup.readPicked(this, data.getData())));
+        } catch (Throwable t) {
+            ui.message("שחזור הגדרות", t.getMessage() != null ? t.getMessage() : "הקובץ לא נקרא.");
+        }
+    }
+
     void restore() {
         final Backup.Parsed p;
         try {
             p = Backup.readFile(this);
         } catch (java.io.FileNotFoundException e) {
-            ui.message("שחזור הגדרות", "לא נמצא קובץ גיבוי:\n" + Backup.file(this).getAbsolutePath());
+            ui.message("שחזור הגדרות", "לא נמצא קובץ גיבוי:\n" + Backup.file(this).getAbsolutePath()
+                    + "\n\nאפשר לבחור קובץ ב\"שחזור מקובץ אחר\".");
             return;
         } catch (Throwable t) {
             ui.message("שחזור הגדרות", t.getMessage() != null ? t.getMessage() : "הקובץ לא נקרא.");
             return;
         }
+        final java.io.File prev = Backup.prevFile(this);
+        if (!prev.isFile()) {
+            confirmRestore(p);
+            return;
+        }
+        ui.choose("שחזור הגדרות", new String[]{"הגיבוי האחרון (" + Backup.summary(p) + ")", "הגיבוי הקודם"}, 0, new Ui.OnChoose() {
+            @Override public void onChoose(int i) {
+                if (i == 0) {
+                    confirmRestore(p);
+                    return;
+                }
+                try {
+                    confirmRestore(Backup.parse(Files.readUtf8(prev)));
+                } catch (Throwable t) {
+                    ui.message("שחזור הגדרות", t.getMessage() != null ? t.getMessage() : "הקובץ לא נקרא.");
+                }
+            }
+        });
+    }
+
+    void confirmRestore(final Backup.Parsed p) {
         ui.confirm("שחזור הגדרות", Backup.summary(p) + ".\nההגדרות הנוכחיות יוחלפו.", "שחזר", "ביטול", new Runnable() {
             @Override public void run() {
                 int n = Backup.restore(SettingsActivity.this, p);
@@ -284,14 +469,14 @@ public class SettingsActivity extends Activity {
         return v;
     }
 
-    void toggle(String title, String sub, boolean on, final Toggle t) {
+    void toggle(String title, final String sub, boolean on, final Toggle t) {
         final boolean[] state = {on};
         final TextView[] v = new TextView[1];
         v[0] = row(title, (on ? "פועל" : "כבוי") + (sub != null ? " · " + sub : ""), new Runnable() {
             @Override public void run() {
                 state[0] = !state[0];
                 t.set(state[0]);
-                v[0].setText(state[0] ? "פועל" : "כבוי");
+                v[0].setText((state[0] ? "פועל" : "כבוי") + (sub != null ? " · " + sub : ""));
             }
         });
     }
