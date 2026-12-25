@@ -112,8 +112,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v$VERSION"
+          # מה חדש: docs/release-vX.Y.md. מוצג גם בחלון העדכון שבאפליקציה
+          NOTES="docs/release-$TAG.md"
+          [ -f "$NOTES" ] || { NOTES="$RUNNER_TEMP/notes.md"; echo "מקליט - אפליקציה נלווית ל'עוזר אישי'. הקלטה קולית אופליין, מאנדרואיד 4.4. עובד גם בלי העוזר." > "$NOTES"; }
           gh release create "$TAG" app/build/outputs/apk/debug/*.apk \
             --target "${{ github.sha }}" \
             --title "$TAG" \
-            --notes "מקליט - אפליקציה נלווית ל'עוזר אישי'. הקלטה קולית אופליין, מאנדרואיד 4.4. עובד גם בלי העוזר." \
+            --notes-file "$NOTES" \
             --latest
