@@ -20,17 +20,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.Socket;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
 
 /**
  * עדכון גרסה מתוך האפליקציה: בודק את ה-Release האחרון ב-GitHub, מוריד את ה-APK ופותח את מסך ההתקנה.
@@ -107,48 +102,11 @@ final class Updater {
 
     // ---------- רשת ----------
 
-    /** אנדרואיד 4.4 תומך ב-TLS 1.2 אבל לא מפעיל אותו כברירת מחדל - ו-GitHub דורש אותו. */
-    private static final class Tls12 extends SSLSocketFactory {
-        private final SSLSocketFactory base;
-
-        Tls12() throws Exception {
-            SSLContext ctx = SSLContext.getInstance("TLSv1.2");
-            ctx.init(null, null, null);
-            base = ctx.getSocketFactory();
-        }
-
-        private Socket fix(Socket s) {
-            if (s instanceof SSLSocket) {
-                SSLSocket ss = (SSLSocket) s;
-                List<String> p = new ArrayList<>();
-                for (String x : ss.getSupportedProtocols()) if (x.startsWith("TLS")) p.add(x);
-                ss.setEnabledProtocols(p.toArray(new String[0]));
-            }
-            return s;
-        }
-
-        @Override public String[] getDefaultCipherSuites() { return base.getDefaultCipherSuites(); }
-        @Override public String[] getSupportedCipherSuites() { return base.getSupportedCipherSuites(); }
-        @Override public Socket createSocket(Socket s, String host, int port, boolean auto) throws IOException { return fix(base.createSocket(s, host, port, auto)); }
-        @Override public Socket createSocket(String host, int port) throws IOException { return fix(base.createSocket(host, port)); }
-        @Override public Socket createSocket(String host, int port, InetAddress la, int lp) throws IOException { return fix(base.createSocket(host, port, la, lp)); }
-        @Override public Socket createSocket(InetAddress host, int port) throws IOException { return fix(base.createSocket(host, port)); }
-        @Override public Socket createSocket(InetAddress a, int port, InetAddress la, int lp) throws IOException { return fix(base.createSocket(a, port, la, lp)); }
-    }
-
-    private static SSLSocketFactory tls;
-
-    /** פתיחת חיבור עם מעקב ידני אחרי הפניות (כדי שכל קפיצה תקבל TLS 1.2). */
+    /** פתיחת חיבור עם מעקב ידני אחרי הפניות (כדי שכל קפיצה תעבור דרך Tls). */
     private static HttpURLConnection open(String url, String accept) throws IOException {
         for (int hop = 0; hop < 8; hop++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-            if (c instanceof HttpsURLConnection && Build.VERSION.SDK_INT < 21) {
-                try {
-                    if (tls == null) tls = new Tls12();
-                    ((HttpsURLConnection) c).setSSLSocketFactory(tls);
-                } catch (Exception ignored) {
-                }
-            }
+            if (c instanceof HttpsURLConnection) Tls.prepare((HttpsURLConnection) c);
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(20000);
             c.setReadTimeout(30000);
