@@ -78,6 +78,15 @@ final class Prefs {
     static int callSource(Context c) { return sp(c).getInt("call_source", -1); }
     static void setCallSource(Context c, int v) { sp(c).edit().putInt("call_source", v).apply(); }
 
+    /** מקור הקול בשיחה לפי בחירת המשתמש (מספר בחירה ב-CALL_SRC_NAMES; 0 = אוטומטי). */
+    static final String[] CALL_SRC_NAMES = {"אוטומטי", "קו השיחה (שני הצדדים)", "רק הצד השני", "מיקרופון לשיחות",
+            "מיקרופון רגיל", "המיקרופון השני (של המצלמה)"};
+    /** ערך MediaRecorder.AudioSource לכל בחירה: -1 אוטומטי, 4 VOICE_CALL, 3 VOICE_DOWNLINK, 7 VOICE_COMMUNICATION, 1 MIC, 5 CAMCORDER. */
+    static final int[] CALL_SRC = {-1, 4, 3, 7, 1, 5};
+
+    static int callSrcPick(Context c) { return clamp(sp(c).getInt("call_src", 0), CALL_SRC_NAMES.length); }
+    static void setCallSrcPick(Context c, int v) { sp(c).edit().putInt("call_src", v).apply(); }
+
     /** תיקיית הקלטות השיחה של החייגן ("" = חיפוש בתיקיות המוכרות). */
     static String dialerDir(Context c) { return sp(c).getString("dialer_dir", ""); }
     static void setDialerDir(Context c, String v) { sp(c).edit().putString("dialer_dir", v).apply(); }

@@ -217,6 +217,20 @@ public class SettingsActivity extends Activity {
                             + "ויש שלא מאפשרים בכלל. כדאי לבדוק בשיחה קצרה.\n\nבחלק מהמקומות חובה ליידע את הצד השני שהשיחה מוקלטת.");
                 }
             });
+            int pick = Prefs.callSrcPick(this);
+            row("מקור הקול בשיחה", Prefs.CALL_SRC_NAMES[pick] + (pick == 0
+                    ? "\nאם נשמע רק הצד שלך עם רעשי רקע, המכשיר לא נותן את קו השיחה. אפשר לנסות מקור אחר או רמקול" : ""), new Runnable() {
+                @Override public void run() {
+                    ui.choose("מקור הקול בשיחה", Prefs.CALL_SRC_NAMES, Prefs.callSrcPick(SettingsActivity.this), new Ui.OnChoose() {
+                        @Override public void onChoose(int i) {
+                            Prefs.setCallSrcPick(SettingsActivity.this, i);
+                            // אוטומטי מתחיל מחדש מקו השיחה
+                            if (i == 0) Prefs.setCallSource(SettingsActivity.this, -1);
+                            rebuild();
+                        }
+                    });
+                }
+            });
         } else {
             row("הקלטת שיחות אוטומטית", "לא זמין באנדרואיד 9 ומעלה", new Runnable() {
                 @Override public void run() {

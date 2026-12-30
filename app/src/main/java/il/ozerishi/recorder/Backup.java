@@ -71,7 +71,7 @@ final class Backup {
             // הקלטה
             i("format", Prefs.FORMAT_NAMES.length), i("quality", Prefs.QUALITY_NAMES.length),
             i("on_call", Prefs.CALL_NAMES.length), b("keep_screen"), b("show_stock"), b("call_rec"),
-            b("list_date_heb"),
+            i("call_src", Prefs.CALL_SRC_NAMES.length), b("list_date_heb"),
             // עדכונים
             b("auto_update"),
     };

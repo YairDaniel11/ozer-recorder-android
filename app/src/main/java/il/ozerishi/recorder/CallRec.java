@@ -9,7 +9,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.MediaRecorder;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.telephony.TelephonyManager;
 
 import java.io.File;
@@ -23,6 +25,9 @@ import java.util.List;
  * הקלטה: כשההגדרה פועלת, Receiver (PHONE_STATE) מפעיל את Service בתחילת שיחה ועוצר בסופה. מנסים מקורות
  * שמע לפי הסדר: VOICE_CALL (שני הצדדים - רוב המכשירים חוסמים לאפליקציה רגילה), VOICE_COMMUNICATION, ו-MIC
  * (בדרך כלל רק הצד שלך, או שני הצדדים ברמקול). המקור שהצליח נשמר ומנסים אותו ראשון בפעם הבאה.
+ * קו השיחה (4, 3) נחשב מוצלח רק אם יש בו קול: יש מכשירים שפותחים אותו ומחזירים שקט מוחלט. לכן נבדק
+ * getMaxAmplitude כל 3 שניות, ואם 12 שניות רצופות הן 0 - עוברים למקור הבא (סוף השיחה מוקלט מהמקור החדש).
+ * אפשר גם לבחור מקור קבוע בהגדרות (Prefs.callSrcPick) - אז מנסים רק אותו.
  * מאנדרואיד 9 אפליקציה רגילה לא מקבלת את המיקרופון בזמן שיחה - שם ההגדרה לא זמינה (supported()).
  * ההקלטות נשמרות בתת-תיקייה calls של תיקיית ההקלטות, כך שהן לא מתערבבות בהקלטות הרגילות.
  * <p>
@@ -184,6 +189,15 @@ final class CallRec {
         private static final String CHANNEL = "calls";
         /** VOICE_CALL, VOICE_COMMUNICATION, MIC */
         private static final int[] SOURCES = {4, 7, 1};
+        /** בדיקת שקט בקו השיחה: כל 3 שניות, עד 4 פעמים. */
+        private static final long CHECK_MS = 3000;
+        private static final int CHECKS = 4;
+
+        private final Handler h = new Handler(Looper.getMainLooper());
+        /** המקור שמקליט עכשיו, והמקורות שנשארו לניסיון אם הוא שקט. */
+        private int cur = -1;
+        private List<Integer> left = new ArrayList<>();
+        private int quiet;
 
         private MediaRecorder mr;
         private File file;
@@ -199,7 +213,7 @@ final class CallRec {
             if (START.equals(a)) {
                 if (i.getStringExtra(EXTRA_NUMBER) != null) number = i.getStringExtra(EXTRA_NUMBER);
                 startForeground(7, note("מקליט את השיחה"));
-                if (mr == null && !begin()) {
+                if (mr == null && !begin(order())) {
                     stopForeground(true);
                     stopSelf();
                 }
@@ -211,13 +225,29 @@ final class CallRec {
             return START_NOT_STICKY;
         }
 
-        private boolean begin() {
-            file = new File(dir(this), Fmt.baseName(PREFIX, System.currentTimeMillis()) + ".m4a");
-            int first = Prefs.callSource(this);
+        /** סדר הניסיון: מקור קבוע מההגדרות - רק הוא; אוטומטי - המקור שעבד בפעם הקודמת, ואחריו השאר. */
+        private List<Integer> order() {
             List<Integer> order = new ArrayList<>();
+            int pick = Prefs.CALL_SRC[Prefs.callSrcPick(this)];
+            if (pick >= 0) {
+                order.add(pick);
+                return order;
+            }
+            int first = Prefs.callSource(this);
             if (first >= 0) order.add(first);
             for (int s : SOURCES) if (!order.contains(s)) order.add(s);
-            for (int src : order) {
+            return order;
+        }
+
+        /** קו השיחה (VOICE_CALL / VOICE_DOWNLINK) - צריך לבדוק שיש בו קול. */
+        private static boolean line(int src) {
+            return src == 4 || src == 3;
+        }
+
+        private boolean begin(List<Integer> order) {
+            file = new File(dir(this), Fmt.baseName(PREFIX, System.currentTimeMillis()) + ".m4a");
+            for (int k = 0; k < order.size(); k++) {
+                int src = order.get(k);
                 MediaRecorder r = new MediaRecorder();
                 try {
                     r.setAudioSource(src);
@@ -231,8 +261,16 @@ final class CallRec {
                     r.start();
                     mr = r;
                     started = System.currentTimeMillis();
-                    Prefs.setCallSource(this, src);
+                    cur = src;
+                    left = new ArrayList<>(order.subList(k + 1, order.size()));
                     Files.log("הקלטת שיחה: מקור " + src);
+                    if (line(src)) {
+                        r.getMaxAmplitude(); // הקריאה הראשונה מחזירה תמיד 0
+                        quiet = 0;
+                        h.postDelayed(silenceCheck, CHECK_MS);
+                    } else {
+                        remember(src);
+                    }
                     return true;
                 } catch (Throwable t) {
                     Files.log("הקלטת שיחה: מקור " + src + " נכשל: " + t);
@@ -244,7 +282,53 @@ final class CallRec {
             return false;
         }
 
+        /** באוטומטי: המקור שעבד ינוסה ראשון בשיחה הבאה. */
+        private void remember(int src) {
+            if (Prefs.callSrcPick(this) == 0) Prefs.setCallSource(this, src);
+        }
+
+        /** בודק שקו השיחה לא שקט מוחלט; 12 שניות של 0 - עוברים למקור הבא. */
+        private final Runnable silenceCheck = new Runnable() {
+            @Override public void run() {
+                if (mr == null) return;
+                int amp;
+                try {
+                    amp = mr.getMaxAmplitude();
+                } catch (Throwable t) {
+                    amp = -1; // לא ידוע - לא מחליפים
+                }
+                if (amp != 0) {
+                    remember(cur);
+                    return;
+                }
+                if (++quiet < CHECKS) {
+                    h.postDelayed(this, CHECK_MS);
+                    return;
+                }
+                Files.log("הקלטת שיחה: מקור " + cur + " שקט");
+                if (Prefs.callSource(CallService.this) == cur) Prefs.setCallSource(CallService.this, -1);
+                if (left.isEmpty()) return; // מקור קבוע מההגדרות - נשאר בו
+                discard();
+                if (!begin(left)) {
+                    stopForeground(true);
+                    stopSelf();
+                }
+            }
+        };
+
+        /** עוצר את ההקלטה הנוכחית ומוחק את הקובץ (מקור שקט). */
+        private void discard() {
+            h.removeCallbacks(silenceCheck);
+            if (mr == null) return;
+            try { mr.stop(); } catch (Throwable ignored) { }
+            try { mr.release(); } catch (Throwable ignored) { }
+            mr = null;
+            if (file != null) file.delete();
+            file = null;
+        }
+
         private void end() {
+            h.removeCallbacks(silenceCheck);
             if (mr == null) return;
             long dur = System.currentTimeMillis() - started;
             try {
